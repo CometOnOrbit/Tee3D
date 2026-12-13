@@ -49,6 +49,15 @@ void App::AdminCommand(std::string_view command,std::string_view arg)
         console.Notice("RCON logged out.");
     } else if(!localAdmin) {
         console.Notice("Admin only. Use rcon_auth <password>.",true);
+    } else if(command=="tune_reset") {
+        rules={};
+        console.Notice("Tuning reset.");
+    } else if(command=="tune") {
+        const auto space=arg.find(' ');
+        if(space==arg.npos) { console.Notice("Use tune <name> <value>.",true); return; }
+        std::string feedback;
+        const bool ok=tuning::Edit(rules,arg.substr(0,space),arg.substr(space+1),feedback);
+        console.Notice(feedback,!ok);
     } else if(command=="force_vote") {
         if(!vote.active) console.Notice("No active vote.",true);
         else { CastVote(arg=="yes"); console.Notice("Vote resolved."); }

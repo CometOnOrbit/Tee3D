@@ -53,10 +53,10 @@ void Simulation::MoveTargets(float dt)
                             (i<32 && (heldTargets & (1u<<i)));
         const bool onPlate=b.velocity.y<=0 && arena.Grounded(b.pos);
         if(onPlate && LenSq(b.velocity)==0) continue;
-        const float damping=tethered ? 1.f : tuning::Retention(onPlate,dt);
+        const float damping=tethered ? 1.f : rules.Retention(onPlate,dt);
         b.velocity.x*=damping;
         b.velocity.z*=damping;
-        if(!onPlate) b.velocity.y-=tuning::Gravity*dt;
+        if(!onPlate) b.velocity.y-=rules.gravity*tuning::AccelUnit*dt;
         b.pos+=tuning::Displacement(b.velocity,dt);
         if(LenSq(b.velocity)<.00015f) b.velocity={};
     }
@@ -67,7 +67,7 @@ void Simulation::ResolveBodies()
     const bool local=!spectator && respawn<=0;
     // A chained group needs multiple passes to propagate contact instead
     // of projecting the first character through its next neighbour.
-    for(int pass=0;pass<8;++pass) {
+    for(int pass=0;rules.playerCollision && pass<8;++pass) {
         if(local) arena.Constrain(player,velocity);
         for(int i=0;i<int(bots.size());++i) {
             Bot &b=bots[i];

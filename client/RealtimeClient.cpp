@@ -62,7 +62,7 @@ int RealtimeClient::Receive(std::string &packet)
 
 int RealtimeClient::Reliable(std::string &packet)
 {
-    if(packet=="removed") return 1;
+    if(packet=="removed" || packet=="kicked") return 1;
     bytes+=packet.size();
     if(!negotiated && packet.starts_with("udp1 ") && packet.size()==5+cipher.key.size()) {
         negotiated=true;

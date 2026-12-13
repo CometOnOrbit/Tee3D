@@ -41,7 +41,12 @@ void App::WatchInput()
         }
     }
     if(following<0) return;
-    if(f.keysPressed[VK_F5]) followFirst=!followFirst;
+    if(f.keysPressed[VK_F5]) { followFirst=!followFirst; followOrbit=0; }
+    if(f.keysPressed[VK_F6] || f.keysPressed[VK_F7]) {
+        const int next=f.keysPressed[VK_F6] ? 2 : 3;
+        followFirst=false;
+        followOrbit=followOrbit==next ? 0 : next;
+    }
     if(!followFirst && f.wheel)
         cameraDistance=std::clamp(cameraDistance-.65f*f.wheel/WHEEL_DELTA,4.65f,11.f);
     const bool board=f.keysDown[VK_TAB];
@@ -66,6 +71,8 @@ bool App::FollowCamera()
     view.pitch=b.pitch;
     view.cameraDistance=cameraDistance;
     view.firstPerson=followFirst && b.alive;
+    view.shoulderView=followOrbit==2;
+    view.frontView=followOrbit==3;
     view.arena=arena;
     view.bots=bots;
     view.bots[following].alive=false;
@@ -74,7 +81,7 @@ bool App::FollowCamera()
     camTarget=view.camTarget;
     bodyOpacity=view.bodyOpacity;
     aimDir=view.aimDir;
-    r.View(camEye,camTarget,Cross(view.Right(),aimDir));
+    r.View(camEye,camTarget,view.CameraUp());
     return true;
 }
 } // namespace tee

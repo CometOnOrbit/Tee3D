@@ -67,16 +67,17 @@ void Play(SSL *session,int fd,int id)
     uint64_t last=0;
     for(;;) {
         std::string packet;
-        bool removed;
+        bool removed,kicked;
         {
             std::scoped_lock guard(lock);
             removed=room.Kicked(id);
+            kicked=removed && room.SendKickReason(id);
             if(!removed && frame!=last) {
                 packet=realtime.Snapshot(id,room,frame);
                 last=frame;
             }
         }
-        if(removed) { Send(session,"removed"); return; }
+        if(removed) { Send(session,kicked ? "kicked" : "removed"); return; }
         if(!packet.empty() && !Send(session,packet)) return;
         pollfd wait{fd,POLLIN,0};
         if(!SSL_pending(session)) {

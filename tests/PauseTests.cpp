@@ -99,6 +99,10 @@ void PointerMenu()
     message(WM_LBUTTONDOWN,0);
     const auto blocked=app.input.ConsumeFrame();
     CHECK(!blocked.keysDown['W'] && !blocked.mousePressed[0] && blocked.wheel==0);
+    message(WM_KILLFOCUS,0);
+    app.inputFrame=app.input.ConsumeFrame();
+    app.UpdateInput(.02f);
+    CHECK(!app.paused && !app.input.IsActive() && !app.hook.Visible());
     message(WM_KEYDOWN,'A',LPARAM(1)<<30);
     CHECK(!app.input.ConsumeFrame().keysDown['A']);
     app.input.Shutdown();

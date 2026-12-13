@@ -65,6 +65,86 @@ void CameraAndControls()
     CHECK(s.grounded && s.doubleJump && s.player.y == 0);
 }
 
+void AlternateViews()
+{
+    Simulation s;
+    s.InitWorld();
+    const auto mark=s.aimPoint;
+    const auto center=s.player+s.BodyOffset;
+    Tap(s,VK_F6);
+    CHECK(s.ViewMode()==2 && Dot(s.camEye-center,s.Right())>1);
+    CHECK(Len(s.aimPoint-mark)<.001f && Dot(s.aimDir,Normalize(mark-s.camEye))>.999f);
+    CHECK(Dot(s.CameraUp(),V3{0,1,0})>.9f && s.bodyOpacity>.9f);
+    Tap(s,VK_F7);
+    CHECK(s.ViewMode()==3 && Dot(s.camEye-center,s.Forward())>4);
+    CHECK(Len(s.camTarget-center)<.001f && Dot(s.CameraUp(),V3{0,1,0})>.9f);
+    CHECK(Len(s.aimPoint-mark)<.001f && Dot(s.WorldAim(),s.aimDir)<-.9f);
+    Tap(s,VK_F7);
+    CHECK(s.ViewMode()==0);
+    Tap(s,VK_F5);
+    Tap(s,VK_F6);
+    CHECK(s.ViewMode()==2 && Len(s.aimPoint-mark)<.001f);
+    Tap(s,VK_F6);
+    Tap(s,VK_F7);
+    Tap(s,VK_F5);
+    CHECK(s.ViewMode()==1 && !s.frontView && !s.shoulderView);
+
+    for(int view:{2,3}) {
+        s.InitWorld();
+        s.SetViewMode(view);
+        for(int i=-160;i<=160;++i) {
+            s.pitch=i*.01f;
+            s.SyncCamera();
+            CHECK(s.camEye.y>.229f && Len(s.CameraUp())>.999f);
+            CHECK(std::abs(Dot(s.CameraUp(),s.aimDir))<.001f);
+            CHECK(Dot(s.aimDir,Normalize(s.camTarget-s.camEye))>.999f);
+        }
+        s.arena.id=ArenaId::DM1;
+        s.arena.solids={{{1,-1,-10},{2,10,10}},{{-6,-1,-3},{6,10,-2}}};
+        s.pitch=0;
+        s.SyncCamera();
+        CHECK(s.camEye.x<.83f && s.camEye.z>-1.83f);
+    }
+}
+
+void VerticalContacts()
+{
+    for(int mode:{0,1,2,3}) {
+        for(int w=Hammer;w<WeaponCount;++w) {
+            Simulation s;
+            s.InitWorld();
+            s.GrantAll();
+            s.Select(w);
+            s.SetViewMode(mode);
+            s.bots.resize(1);
+            s.bots[0].pos={0,2*s.BodyRadius,0};
+            s.pitch=PI/2;
+            s.SyncCamera();
+            CHECK(s.WorldAim().y>.999f);
+            if(mode!=3) {
+                CHECK(s.aimDir.y>.999f);
+                CHECK(Len(s.camEye-s.bots[0].pos-s.BodyOffset)>s.BodyRadius);
+            }
+            s.Fire();
+            for(int i=0;i<18;++i) s.Step(Tick);
+            CHECK(s.bots.front().health<10);
+        }
+    }
+    const auto pose=motion::SampleHammer(motion::StrikeTime,1,false);
+    CHECK(Normalize(pose.Head()).y>.98f);
+    // An intervening platform still blocks an upward swing.
+    Simulation s;
+    s.InitWorld();
+    s.arena.id=ArenaId::DM1;
+    s.arena.solids={{{-4,2,-4},{4,2.4f,4}}};
+    s.bots.resize(1);
+    s.bots[0].pos={0,2.4f,0};
+    s.pitch=PI/2;
+    s.Fire();
+    for(int i=0;i<18;++i) s.Step(Tick);
+    CHECK(s.bots[0].health==10);
+}
+
 void StaticTargetsAndFeedback()
 {
     Simulation s;
@@ -76,10 +156,10 @@ void StaticTargetsAndFeedback()
     s.Select(Gun);
     s.Fire();
     CHECK(s.attackAge == 0 && s.ammo[Gun] == 9);
-    for(int i = 0; i < 36; ++i)
+    for(int i = 0; i < 18; ++i)
         s.Step(Tick);
     CHECK(s.bots[0].health == 9 && s.hitConfirm > 0 && s.bots[0].hitFlash > 0);
-    for(int i = 0; i < 30; ++i)
+    for(int i = 0; i < 48; ++i)
         s.Step(Tick);
     CHECK(s.ammo[Gun] == 10 && s.hitConfirm == 0);
     s.GrantAll();
@@ -108,7 +188,26 @@ void OrbitAndParallax()
     s.InitWorld();
     const V3 center = s.bots[0].pos + s.BodyOffset;
     const float rise = Dot(s.camEye - s.BodyOffset, Cross(s.Right(), s.aimDir));
-    // A target grazing the camera must not make the boom jump several units.
+    // Neither a body covering the eye nor a crossing target is allowed to
+    // translate or steer the camera, including at steep shoulder angles.
+    for(int mode:{0,1,2,3}) {
+        s.InitWorld();
+        s.SetViewMode(mode);
+        s.bots.clear();
+        for(float tilt:{-1.3f,-.3f,0.f,.8f,1.3f}) {
+            s.pitch=tilt;
+            s.SyncCamera();
+            const V3 eye=s.camEye,axis=s.aimDir;
+            s.bots.resize(1);
+            for(float depth:{0.f,2.f,9.f,16.f}) {
+                s.bots[0].pos=eye+axis*depth-s.BodyOffset;
+                s.SyncCamera();
+                CHECK(Len(s.camEye-eye)<.00001f && Len(s.aimDir-axis)<.00001f);
+            }
+            s.bots.clear();
+        }
+    }
+    s.InitWorld();
     for(float distance : {1.72f, 2.f, 3.f, 5.f, 6.75f})
     {
         s.player = s.bots[0].pos - V3{0, 0, distance};
@@ -117,7 +216,6 @@ void OrbitAndParallax()
         {
             s.pitch = step * .01f;
             s.SyncCamera();
-            CHECK(Len(s.camEye - center) > s.BodyRadius + .15f);
             CHECK(Len(s.camEye - last) < .08f || step == -136);
             CHECK(Dot(s.aimDir, Normalize(s.aimPoint - s.camEye)) > .9999f);
             last = s.camEye;
@@ -452,6 +550,8 @@ void CloseRangeAndPickups()
 int main()
 {
     CameraAndControls();
+    AlternateViews();
+    VerticalContacts();
     StaticTargetsAndFeedback();
     OrbitAndParallax();
     KeepCharacterOnScreen();

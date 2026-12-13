@@ -58,7 +58,7 @@ bool Input::ReadyForFrame()
 {
 	// Activation messages can lag a foreground switch. Fail closed even when
 	// a notification was missed, or centering failed while the window was covered.
-	if(HasFocus() && (!m_WantsCapture || m_Active))
+	if(HasFocus())
 		return true;
 	SetActive(false);
 	ResetInputs();
@@ -206,6 +206,25 @@ bool Input::HandleMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
 		SetActive(false);
 		ResetInputs();
 		return false;
+	}
+
+	// Detached is not paused. The first click back in the client is only
+	// for recapturing relative look, not firing or attaching a hook.
+	if(m_WantsCapture && !m_Active)
+	{
+		if(message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN)
+		{
+			SetActive(true);
+			result = 0;
+			return true;
+		}
+		if(message == WM_KEYDOWN || message == WM_KEYUP)
+		{
+			if(wParam != VK_ESCAPE && wParam != VK_F1 && wParam != 'T')
+				return false;
+		}
+		if(message >= WM_MOUSEFIRST && message <= WM_MOUSELAST)
+			return false;
 	}
 
 	switch(message)

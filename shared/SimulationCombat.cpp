@@ -72,13 +72,20 @@ void Simulation::TakeDamage(float amount)
 
 void Simulation::HammerImpact()
 {
-    const V3 ahead{std::sin(yaw),0,-std::cos(yaw)};
+    // The impact is evaluated before the normal end-of-tick camera sync.
+    // Use this tick's full 3D aim, not a yaw-only arc that excluded both
+    // vertical poles even with the target directly under the reticle.
+    SyncCamera();
+    const V3 ahead=WorldAim();
     for(int i=0;i<int(bots.size());++i) {
         Bot &bot=bots[i];
         const V3 delta=bot.pos-player;
         if(!bot.alive || LenSq(delta)>3.1f*3.1f || Dot(delta,ahead)<.35f)
             continue;
         const V3 push=Normalize(delta);
+        float distance=Len(delta);
+        V3 normal{};
+        if(arena.Cast(player+BodyOffset,push,distance,normal)) continue;
         Sound(Cue::HammerHit,bot.pos+BodyOffset,.85f);
         HitBot(i,3,bot.pos+BodyOffset-push*BodyRadius);
         if(bot.alive) {
@@ -122,16 +129,24 @@ void Simulation::Fire()
     switch(weapon)
     {
     case Gun:
-        fireCooldown = .22f;
+        fireCooldown = rules.gunFireDelay*.001f;
         recharge = 0;
-        shots.push_back({origin, dir * 34, 0, 1.7f, 0, Gun});
+        shots.push_back({origin, dir*(rules.gunSpeed*tuning::UnitsPerPixel), 0, 1.7f, 0, Gun});
         break;
     case Shotgun:
         fireCooldown = .55f;
         for(int i = -2; i <= 2; ++i)
         {
             const V3 path = Normalize(dir + Right() * (i * .075f) + V3{0, i % 2 * .035f, 0});
-            shots.push_back({origin, path * 28, 0, 1.f, 0, Shotgun});
+            if(rules.shotgunHitscan) {
+                // Resolve once now; the short visual streak has no collision.
+                const auto hit=Trace(origin,path,28.f);
+                const V3 end=origin+path*hit.distance;
+                tracers.push_back({origin,end});
+                if(hit.bot>=0) HitBot(hit.bot,1.2f,end);
+            } else {
+                shots.push_back({origin,path*(rules.shotgunSpeed*tuning::UnitsPerPixel),0,1.f,0,Shotgun});
+            }
         }
         break;
     case Grenade:
@@ -139,14 +154,14 @@ void Simulation::Fire()
         fireCooldown = .72f;
         // Preserve the short-range reticle despite a low, off-centre hand.
         // Beyond that calibration distance the shot falls in a visible arc.
-        const float rise = .5f*tuning::LobGravity*
-            std::min(5.f,Len(aimPoint-origin))/tuning::LobSpeed;
-        shots.push_back({origin, dir*tuning::LobSpeed + V3{0,rise,0}, 0, 2.f, 0, Grenade, true});
+        const float speed=rules.grenadeSpeed*tuning::UnitsPerPixel;
+        const float rise=.5f*rules.LobGravity()*std::min(5.f,Len(aimPoint-origin))/speed;
+        shots.push_back({origin,dir*speed+V3{0,rise,0},0,2.f,0,Grenade,true});
         break;
     }
     case Rifle:
         fireCooldown = .68f;
-        CastBeam(origin,dir,tuning::LaserTravel,true);
+        CastBeam(origin,dir,rules.laserReach*tuning::UnitsPerPixel,true);
         break;
     default:
         break;
@@ -156,6 +171,7 @@ void Simulation::Fire()
 void Simulation::UpdateProjectiles(float dt)
 {
     UpdateBeams(dt);
+    std::erase_if(tracers,[dt](Tracer &t) { t.age+=dt; return t.age>=Tracer::Lifetime; });
     for(Projectile& p : shots)
     {
         // Break parabolic sweeps into short chords even on long frames.
@@ -164,7 +180,7 @@ void Simulation::UpdateProjectiles(float dt)
         {
             const float step = std::min({left,p.fuse-p.life,.01f});
             left -= step;
-            const V3 gravity{0, p.explosive ? -tuning::LobGravity : 0.f, 0};
+            const V3 gravity{0, p.explosive ? -rules.LobGravity() : 0.f, 0};
             const V3 movement = (p.vel + gravity * (.5f * step)) * step;
             p.vel += gravity * step;
             p.life += step;

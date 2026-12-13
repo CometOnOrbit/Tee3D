@@ -14,7 +14,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 		if(gApp->input.HandleMessage(hwnd, msg, wp, lp, inputResult))
 			return inputResult;
 		if(hwnd == gApp->hwnd && gApp->r.ready && Input::SuspendsPlay(msg, wp))
-			gApp->SetPaused(true);
+		{
+			gApp->emotes.Cancel();
+			if(gApp->network.Connected()) gApp->network.Controls(*gApp,true);
+		}
 	}
 
 	switch(msg)
@@ -137,8 +140,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 		}
 		if(!running)
 			break;
-		if(!app.input.ReadyForFrame())
-			app.SetPaused(true);
 		if(IsIconic(app.hwnd))
 		{
 			WaitMessage();

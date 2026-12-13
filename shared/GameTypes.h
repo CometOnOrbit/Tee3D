@@ -41,6 +41,14 @@ struct Bot {
     V3 hookPoint{};
     int emote{-1};
     float armor{}; // Authority-only proxy state, not part of the snapshot.
+    bool doubleJump{true};
+    bool typing{};
+};
+
+struct Tracer {
+    V3 start,end;
+    float age{};
+    static constexpr float Lifetime=.105f;
 };
 
 struct Projectile {

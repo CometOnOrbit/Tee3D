@@ -48,17 +48,19 @@ bool Controls(Room::Seat &seat,const Words &args)
     if((args.count!=8 && args.count!=9) || !args.Read(1,mask) || !args.Read(2,slot) ||
        !args.Read(3,view) || !args.Read(4,emote) || !args.Read(5,yaw) ||
        !args.Read(6,pitch) || !args.Read(7,zoom)) return false;
-    if(!(mask>=0 && mask<=2047 && slot>=0 && slot<=WeaponCount &&
-         view>=0 && view<=1 && emote>=-1 && emote<16 &&
+    if(!(mask>=0 && mask<=4095 && slot>=0 && slot<=WeaponCount &&
+         view>=0 && view<=2 && emote>=-1 && emote<16 &&
          yaw>=-3.142f && yaw<=3.142f && pitch>=-1.571f && pitch<=1.571f &&
          zoom>=4.649f && zoom<=11.f)) return false;
 
     Simulation &s=seat.game;
+    seat.typing=(mask&2048)!=0;
     InputFrame &in=s.inputFrame;
     s.yaw=yaw;
     s.pitch=pitch;
     s.cameraDistance=zoom;
-    s.firstPerson=view!=0;
+    s.firstPerson=view==1;
+    s.shoulderView=view==2;
     int bit=1;
     for(int key:std::array<int,6>{'W','A','S','D',VK_SPACE,VK_CONTROL}) {
         in.keysDown[key]=(mask&bit)!=0;
@@ -86,13 +88,41 @@ Controller::Controller(std::function<bool(std::string_view)> verify)
 
 void Controller::Player::Notify(std::string_view notice)
 {
-    if(notices.size()==8) notices.pop_front();
+    if(notices.size()>=32) notices.pop_front();
     notices.emplace_back(notice);
 }
 
 void Controller::Broadcast(std::string_view text)
 {
     for(Player &p:players) if(p.occupied && !p.kicked) p.Notify(text);
+}
+
+std::string Controller::Label(int id) const
+{
+    const auto &name=players[id].name;
+    return (name.empty() ? "玩家" : "「"+name+"」")+" #"+std::to_string(id);
+}
+
+void Controller::Announce(const std::string &text)
+{
+    const auto notice="system "+text;
+    for(auto &p:players) if(p.occupied && !p.kicked && p.social) p.Notify(notice);
+}
+
+void Controller::AnnounceJoin(int id)
+{
+    if(players[id].announced) return;
+    players[id].announced=true;
+    Announce(Label(id)+" 加入了游戏");
+}
+
+void Controller::SetMute(int id,int seconds)
+{
+    auto &target=players[id];
+    target.mutedUntil=seconds ? now+Second*seconds : 0;
+    const auto text=Label(id)+(seconds ? " 被禁言 "+std::to_string(seconds)+" 秒" : " 已解除禁言");
+    Announce(text);
+    if(!target.social) target.Notify(text);
 }
 
 void Controller::Load(ArenaId map,bool reset)
@@ -110,11 +140,14 @@ int Controller::Join()
         if(!Kicked(id)) empty=false;
     }
     if(!slot) return 0;
-    if(empty) Load(ArenaId::DM1,true);
+    if(empty) {
+        room.SetRules({});
+        Load(ArenaId::DM1,true);
+    }
     room.Join(slot);
     Player &p=players[slot];
     p.occupied=true;
-    p.lastInput=p.window=now;
+    p.joinedAt=p.lastInput=p.window=now;
     return slot;
 }
 
@@ -123,12 +156,20 @@ bool Controller::Kicked(int id) const
     return id<1 || id>Room::MaxUsers || !players[id].occupied || players[id].kicked;
 }
 
-void Controller::Remove(int id)
+bool Controller::SendKickReason(int id) const
+{
+    return id>=1 && id<=Room::MaxUsers && players[id].social && players[id].expelled;
+}
+
+void Controller::Remove(int id,bool expelled)
 {
     if(Kicked(id)) return;
     // Reserve the slot until the transport closes this connection. In
     // particular, its final Leave must not remove a newer occupant.
     players[id].kicked=true;
+    players[id].expelled=expelled;
+    if(players[id].announced || expelled)
+        Announce(Label(id)+(expelled ? " 被踢出了房间" : " 退出了游戏"));
     for(auto &p:players) p.nextRoster=0;
     room.Leave(id);
     if(ballot && (ballot->votes[id]!=2 || ballot->target==-id)) Resolve(false);
@@ -147,8 +188,9 @@ void Controller::Apply(Proposal type,int target)
         Load(ArenaId(target),false);
     } else if(target>=0) {
         room.BotAction(target,type==Proposal::Kick);
+        if(type==Proposal::Kick) Announce("机器人 "+std::to_string(target+1)+" 被踢出了房间");
     } else if(type==Proposal::Kick) {
-        Remove(-target);
+        Remove(-target,true);
     } else {
         players[-target].nextObserve=now+10*Second;
         room.Observe(-target,true);
@@ -221,6 +263,10 @@ void Controller::Command(int id,std::string_view line)
     const auto cmd=words.token[0],arg=words.token[1];
     const size_t n=words.count-1;
     if(cmd=="i") {
+        if(n==1 && arg=="social1") {
+            p.social=true;
+            return;
+        }
         // An older room ignores this non-movement input and keeps sending
         // full frames. Clients that never opt in are unchanged.
         if(n==1 && arg=="delta1") {
@@ -237,10 +283,16 @@ void Controller::Command(int id,std::string_view line)
         const auto name=playertext::Name(playertext::Decode(arg,playertext::MaxBytes));
         if(name.empty() || p.name==name) return;
         p.name=name;
+        AnnounceJoin(id);
         for(auto &user:players) user.nextRoster=0;
     } else if(cmd=="chat") {
         if(n!=1 || now<p.nextChat || playertext::Decode(arg,playertext::MaxChat).empty()) return;
         p.nextChat=now+7*Second/10;
+        if(now<p.mutedUntil) {
+            const auto left=(p.mutedUntil-now+Second-1)/Second;
+            p.Notify(std::string(p.social ? "system " : "")+"你已被禁言，还剩 "+std::to_string(left)+" 秒");
+            return;
+        }
         Broadcast("chat "+std::to_string(id)+" "+std::string(arg));
     } else if(cmd=="observe" && n==1 && (arg=="0" || arg=="1")) {
         if(now<p.nextObserve) { p.Notify("Please wait before switching."); return; }
@@ -261,6 +313,33 @@ void Controller::Command(int id,std::string_view line)
         p.Notify(p.admin ? "RCON authenticated." : "RCON rejected.");
     } else if(!p.admin) {
         p.Notify("Admin only. Use rcon_auth <password>.");
+    } else if(cmd=="tune" || cmd=="tune_reset") {
+        auto rules=room.Rules();
+        std::string feedback;
+        if(cmd=="tune_reset" && !n) {
+            rules={};
+            feedback="Tuning reset.";
+        } else if(cmd!="tune" || n!=2) {
+            p.Notify("Use tune <name> <value> or tune_reset.");
+            return;
+        } else if(!tuning::Edit(rules,arg,words.token[2],feedback)) {
+            p.Notify(feedback);
+            return;
+        }
+        room.SetRules(rules);
+        p.Notify(feedback);
+    } else if(cmd=="mute_chat" || cmd=="unmute_chat") {
+        const bool mute=cmd=="mute_chat";
+        int who,seconds=60;
+        if((n!=1 && !(mute && n==2)) || !words.Read(1,who) || who==id || Kicked(who) ||
+           (n==2 && (!words.Read(2,seconds) || seconds<1 || seconds>3600))) {
+            p.Notify("Use mute_chat <player id> [1-3600] or unmute_chat <player id>.");
+        } else if(!mute && !players[who].mutedUntil) {
+            p.Notify("Player is not muted.");
+        } else {
+            SetMute(who,mute ? seconds : 0);
+            if(!p.social) p.Notify(mute ? "Player muted." : "Player unmuted.");
+        }
     } else if(cmd=="give" && n==1 && arg=="all") {
         room.Give(id);
         p.Notify("Inventory refilled.");
@@ -292,9 +371,17 @@ void Controller::Tick()
     if(ballot && now>=ballot->deadline) Resolve(false);
     for(int id=1;id<=Room::MaxUsers;++id) {
         if(Kicked(id)) continue;
-        const auto idle=now-players[id].lastInput;
-        if(idle>8*Second) Remove(id);
-        else if(idle>Second/2) room.seats[id].game.inputFrame={};
+        const auto &p=players[id];
+        const auto idle=now-p.lastInput;
+        if(idle>8*Second) { Remove(id); continue; }
+        if(idle>Second/2) {
+            room.seats[id].game.inputFrame={};
+            room.seats[id].typing=false;
+        }
+        // Wait for a name before announcing a new connection. Legacy
+        // clients that don't send one still get a stable seat label.
+        if(!p.announced && now-p.joinedAt>=2*Second) AnnounceJoin(id);
+        if(p.mutedUntil && now>=p.mutedUntil) SetMute(id,0);
     }
     room.Tick();
     // The transport can collect inputs between ticks. Acknowledge only
@@ -334,6 +421,7 @@ std::string Controller::Frame(int id,bool *notice)
     try {
         wire::Transfer(frame,snapshot);
         if(viewer.simulated) wire::PredictionState(frame,snapshot,viewer.simulated);
+        if(viewer.simulated && viewer.social) wire::SocialState(frame,snapshot);
     } catch(const wire::Reader::Invalid &) {
         // Never put a truncated snapshot on the wire.
         return {};

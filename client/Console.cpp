@@ -29,12 +29,17 @@ constexpr Command Commands[]={
     {"kick","kick <id>","RCON: remove a player (1-8) or bot (101-104). See status."},
     {"map","map dm1|baseplate","RCON: load the selected map."},
     {"mute","mute [0|1]","Toggle sound or set the mute switch."},
+    {"mute_chat","mute_chat <id> [seconds]","RCON: mute a player's chat for 1-3600 seconds (default 60)."},
     {"rcon_auth","rcon_auth <password>","Authenticate as administrator. Password is hidden."},
     {"rcon_logout","rcon_logout","End administrator access."},
     {"reset","reset","RCON: restart the arena and reset the score."},
     {"respawn","respawn","RCON: return to spawn without resetting the match."},
     {"sensitivity","sensitivity 0.1..5","Set mouse sensitivity as a multiplier. Default: 1."},
     {"status","status","Show participant IDs, player, camera and audio settings."},
+    {"tune","tune <name> [value]","Read a rule, or set it as admin. Example: tune gravity 0.35"},
+    {"tune_dump","tune_dump","List current values, defaults and valid ranges."},
+    {"tune_reset","tune_reset","RCON: restore all default rules."},
+    {"unmute_chat","unmute_chat <id>","RCON: lift a player's chat mute."},
     {"volume","volume 0..100","Set sound volume in percent."},
     {"weapon","weapon 1..5","1 Hammer, 2 Gun, 3 Shotgun, 4 Grenade, 5 Laser."},
     {"zoom","zoom 4.65..11","Set third-person distance. Default: 6.75."}
@@ -237,6 +242,8 @@ void Console::Execute(App &app,std::string_view text)
             Write("Room       connect    disconnect    status    weapon 1..5");
             Write("Admin      rcon_auth <password>    rcon_logout");
             Write("RCON       give all    kick <id>    force_vote yes|no    respawn    reset    map dm1|baseplate");
+            Write("Chat        mute_chat <id> [seconds]    unmute_chat <id>");
+            Write("Physics   tune <name> [value]    tune_dump    tune_reset");
             Write("View         zoom 4.65..11    sensitivity 0.1..5    fps 0|1");
             Write("Audio       volume 0..100    mute [0|1]");
             Write("Console   help [command]    echo    clear    close");
@@ -262,16 +269,36 @@ void Console::Execute(App &app,std::string_view text)
             if(bot.kicked) continue;
             players+=bot.peerId ? "    Player #"+std::to_string(bot.peerId) :
                                   "    Bot #"+std::to_string(101+i);
+            if(bot.peerId>0 && bot.peerId<int(app.peerNames.size()) && !app.peerNames[bot.peerId].empty())
+                players+=" "+app.peerNames[bot.peerId];
             if(bot.spectator) players+=" (spectator)";
         }
         Write(std::move(players));
         Write("HP "+std::to_string(int(app.health))+"    Armor "+std::to_string(int(app.armor))+
               "    "+app.WeaponName(Weapon(app.weapon))+"    Frags "+std::to_string(app.kills),Tone::Result);
         Write("Position   "+Decimal(app.player.x)+"    "+Decimal(app.player.y)+"    "+Decimal(app.player.z));
-        Write(std::string(app.firstPerson?"First person":"Third person")+"    Zoom "+Decimal(app.cameraDistance)+
+        constexpr const char *views[]={"Third person","First person","Shoulder","Front view"};
+        Write(std::string(views[app.ViewMode()])+"    Zoom "+Decimal(app.cameraDistance)+
               "    Sensitivity "+Decimal(app.sensitivity/DefaultSensitivity)+"x");
         Write("Volume "+std::to_string(std::lround(100*app.volume))+"%"+(app.muted?" (muted)":"")+
               "    FPS counter "+(app.showFps?"on":"off"));
+    } else if(name=="tune_dump" || (name=="tune" && arg.empty())) {
+        for(const auto &p:tuning::Parameters) Write(tuning::Describe(p,app.rules));
+    } else if(name=="tune") {
+        const auto space=arg.find(' ');
+        const auto key=Lower(arg.substr(0,space));
+        if(space==arg.npos) {
+            if(const auto *param=tuning::Find(key)) Write(tuning::Describe(*param,app.rules));
+            else Write("Unknown tune. Type tune_dump.",Tone::Error);
+        } else {
+            const auto value=Trim(arg.substr(space+1));
+            auto check=app.rules;
+            std::string message;
+            if(!tuning::Edit(check,key,value,message)) { Write(message,Tone::Error); return; }
+            app.AdminCommand(name,key+" "+std::string(value));
+        }
+    } else if(name=="tune_reset") {
+        app.AdminCommand(name,{});
     } else if(name=="rcon_auth") {
         if(arg.empty()) { usage(); return; }
         app.AdminCommand(name,arg);
@@ -279,6 +306,13 @@ void Console::Execute(App &app,std::string_view text)
         const auto id=Number<int>(arg,1,104);
         if(!id || (*id>8 && *id<101)) { usage(); return; }
         app.AdminCommand(name,std::to_string(*id));
+    } else if(name=="mute_chat" || name=="unmute_chat") {
+        const auto space=arg.find(' ');
+        const auto id=Number<int>(arg.substr(0,space),1,8);
+        if(!id || (name=="unmute_chat" && space!=arg.npos) ||
+           (space!=arg.npos && !Number<int>(Trim(arg.substr(space+1)),1,3600))) { usage(); return; }
+        if(!app.network.Connected()) { Write("Join a room first.",Tone::Error); return; }
+        app.AdminCommand(name,arg);
     } else if(name=="map" || name=="give" || name=="force_vote") {
         const auto value=Lower(arg);
         if((name=="map" && value!="dm1" && value!="baseplate") ||

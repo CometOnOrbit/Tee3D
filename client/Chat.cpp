@@ -36,9 +36,112 @@ void Chat::Receive(int id,std::string_view hex,std::string name)
     if(id<0 || id>8) return;
     auto clean=playertext::Decode(hex,playertext::MaxChat);
     if(clean.find_first_not_of(' ')==std::string::npos) return;
+    Push({id,std::move(clean),std::move(name)});
+}
+
+void Chat::System(std::string text)
+{
+    if(!text.empty()) Push({-1,std::move(text),"系统"});
+}
+
+std::string_view Chat::LastSystem() const
+{
+    for(auto it=history.rbegin();it!=history.rend();++it)
+        if(it->sender<0) return it->text;
+    return {};
+}
+
+void Chat::Push(Entry entry)
+{
     if(history.size()>=16) history.pop_front();
-    history.push_back({id,std::move(clean),std::move(name)});
+    history.push_back(std::move(entry));
     if(scroll) scroll=std::min(scroll+1,int(history.size())-1);
+}
+
+void Chat::ClearPeer(int id)
+{
+    // The room can recycle an id. Keep the transcript, not the old
+    // occupant's speech above whoever takes this seat next.
+    for(auto &entry:history) if(entry.sender==id) entry.bubble=false;
+}
+
+std::string_view Chat::Recent(int id,float &opacity) const
+{
+    opacity=0;
+    if(id<0) return {};
+    for(auto it=history.rbegin();it!=history.rend() && it->age<5.f;++it) {
+        if(it->sender!=id || !it->bubble) continue;
+        opacity=std::min(1.f,(5.f-it->age)/.55f);
+        return it->text;
+    }
+    return {};
+}
+
+void Chat::DrawBubble(Renderer &r,int id,bool typing,float x,float nameTop,
+                      float font,float opacity,float clock) const
+{
+    float fade;
+    const auto text=Recent(id,fade);
+    if(!typing && text.empty()) return;
+    const float a=opacity*(typing ? 1.f : fade);
+    if(a<=0 || font<=0) return;
+
+    const float s=font/21.f, step=font*1.17f;
+    const float maxText=std::min(310*s,r.width*.36f);
+    float bottom=nameTop-16*s;
+    if(maxText<32*s || bottom<step+18*s) return;
+    auto lines=typing ? std::vector<std::string_view>{} : Wrap(r,text,maxText,font);
+    const int count=typing ? 1 : std::min({3,int(lines.size()),int((bottom-18*s)/step)});
+    if(count<=0) return;
+    // Keep the full message in chat. Shorten only the overhead preview,
+    // taking whole code points off the last line to make room for dots.
+    std::string shortened;
+    if(int(lines.size())>count) {
+        auto &last=lines[count-1];
+        const float limit=maxText-r.MeasureText("...",font);
+        while(!last.empty() && r.MeasureText(last,font)>limit) {
+            size_t end=last.size()-1;
+            while(end && (last[end]&0xc0)==0x80) --end;
+            last=last.substr(0,end);
+        }
+        shortened=std::string(last)+"...";
+        last=shortened;
+        lines.resize(count);
+    }
+    float width=32*s;
+    for(auto line:lines) width=std::max(width,r.MeasureText(line,font));
+    width+=26*s;
+    const float height=count*step+12*s;
+    const float left=std::clamp(x-width*.5f,5*s,r.width-5*s-width);
+    // Don't put an opaque speech balloon over the crosshair.
+    if(left<r.width*.5f+18*s && left+width>r.width*.5f-18*s &&
+       bottom-height<r.height*.5f+18*s && bottom>r.height*.5f-18*s)
+        bottom=r.height*.5f-18*s;
+    if(bottom-height<4*s) return;
+    const float anchor=std::clamp(x,left+13*s,left+width-13*s);
+    const float ink[]={.055f,.085f,.14f,.96f*a};
+    const float paper[]={1,.99f,.94f,.99f*a},ice[]={.84f,.95f,1,.99f*a};
+    const auto fill=typing ? ice : paper;
+    auto dot=[&](float cx,float cy,float radius,const float color[4]) {
+        r.RoundRect(cx-radius,cy-radius,2*radius,2*radius,radius,color);
+    };
+    const float y=bottom-height;
+    r.RoundRect(left-2*s,y-2*s,width+4*s,height+4*s,15*s,ink);
+    dot(anchor-2*s,bottom+2*s,6*s,ink);
+    dot(anchor+2*s,bottom+10*s,3*s,ink);
+    r.RoundRect(left,y,width,height,13*s,fill);
+    dot(anchor-2*s,bottom+2*s,4*s,fill);
+    dot(anchor+2*s,bottom+10*s,1.5f*s,fill);
+    if(typing) {
+        for(int i=-1;i<=1;++i)
+            dot(left+width*.5f+i*11*s,y+height*.5f+std::sin(clock*8-i*1.2f)*2*s,3*s,ink);
+    } else {
+        float lineY=y+6*s+(step-font)*.5f;
+        for(auto line:lines) {
+            r.Label(left+(width-r.MeasureText(line,font))*.5f,lineY,font,line,ink);
+            lineY+=step;
+        }
+    }
 }
 
 void Chat::Update(App &app,float dt)
@@ -98,6 +201,7 @@ void Chat::Draw(Renderer &r)
         const float a=open ? 1.f : std::clamp(9.f-it->age,0.f,1.f);
         if(a<=0) break;
         const bool mine=it->sender==self;
+        const bool system=it->sender<0;
         const std::string name=!it->name.empty() ? it->name : mine ? "你" : "#"+std::to_string(it->sender);
         const float nameSize=font*std::min(1.f,(w*.32f)/std::max(1.f,r.MeasureText(name,font)));
         const float inset=std::max(54*s,r.MeasureText(name,nameSize)+23*s);
@@ -115,11 +219,14 @@ void Chat::Draw(Renderer &r)
         bottom-=h;
         const float bg[]={.045f,.08f,.13f,.47f*a},white[]={1,1,1,a};
         const float sender[]={mine ? 1.f : .49f,.84f,mine ? .47f : 1.f,a};
-        r.RoundRect(x,bottom,w,h,9*s,bg);
-        r.Label(x+11*s,bottom+5*s+(size-nameSize)*.5f,nameSize,name,sender,1.3f*s);
+        const float mint[]={.47f,1.f,.79f,a},ivory[]={.87f,1.f,.94f,a};
+        float textWidth=0;
+        for(auto line:lines) textWidth=std::max(textWidth,r.MeasureText(line,size));
+        r.RoundRect(x,bottom,std::min(w,inset+textWidth+13*s),h,9*s,bg);
+        r.Label(x+11*s,bottom+5*s+(size-nameSize)*.5f,nameSize,name,system ? mint : sender,1.3f*s);
         float y=bottom+5*s;
         for(auto line:lines) {
-            r.Label(x+inset,y,size,line,white,1.3f*s);
+            r.Label(x+inset,y,size,line,system ? ivory : white,1.3f*s);
             y+=step;
         }
         bottom-=4*s;

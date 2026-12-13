@@ -199,6 +199,8 @@ void App::ReceiveNames(std::string_view names)
         if(value.empty()) return;
         next[word[0]-'0']=std::move(value);
     }
+    for(int i=1;i<int(peerNames.size());++i)
+        if(!peerNames[i].empty() && peerNames[i]!=next[i]) chat.ClearPeer(i);
     peerNames=std::move(next);
 }
 

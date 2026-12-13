@@ -28,17 +28,21 @@ void App::ChangeMap(ArenaId id)
 {
     // Map changes reset world state, but do not let a kicked player rejoin
     // or turn observers back into active players.
-    const bool watching=spectator,first=firstPerson;
+    const bool watching=spectator;
+    const int mode=ViewMode();
+    const auto previousRules=rules;
     const float sens=sensitivity,zoom=cameraDistance;
     const auto roster=std::move(bots);
     InitWorld(id);
+    rules=previousRules;
     for(size_t i=0;i<std::min(bots.size(),roster.size());++i) {
         bots[i].kicked=roster[i].kicked;
         bots[i].spectator=roster[i].spectator;
         bots[i].alive=!bots[i].kicked && !bots[i].spectator;
     }
     sensitivity=sens;
-    if(first || zoom!=cameraDistance) ChangeView(first,zoom);
+    if(zoom!=cameraDistance) ChangeView(false,zoom);
+    SetViewMode(mode);
     vote={};
     emotes={};
     menu={};
@@ -89,6 +93,7 @@ void App::CastVote(bool yes)
         b.velocity={};
         if(hook.anchor==target) hook.Release();
         SetMessage("机器人 "+std::to_string(target+1)+(b.kicked ? " 已被踢出" : " 已移至旁观"));
+        chat.System(message);
     }
 }
 

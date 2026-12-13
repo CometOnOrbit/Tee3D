@@ -74,6 +74,20 @@ HammerPose Path(float age, float aim, bool firstPerson)
         // Reach out during the sweep so the rotating grip clears the body.
         const float reach=Ease((age-.087f)/.038f)*Ease((.232f-age)/.041f);
         pose.palm+=Normalize(pose.Head())*(.20f*reach);
+        // For overhead swings lift the entire swing plane, not just the
+        // handle. Do this before sampling its tangent so the face and
+        // trails follow the arc even when aiming straight up.
+        if(aim>.2f) {
+            // Raise during wind-up, settling briefly as the wrist turns.
+            const float lift=(.72f*Ease(age/.061f)+.28f*Ease((age-.064f)/.060f))
+                            *Ease((.236f-age)/.106f);
+            const float angle=(std::asin(std::min(aim,1.f))-.20f)*lift;
+            const float c=std::cos(angle),s=std::sin(angle);
+            auto tilt=[&](V3 p){ return V3{p.x,c*p.y+s*p.z,c*p.z-s*p.y}; };
+            pose.palm=tilt(pose.palm);
+            pose.axis=tilt(pose.axis);
+            pose.across=tilt(pose.across);
+        }
     }
     return pose;
 }

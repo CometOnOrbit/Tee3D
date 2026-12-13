@@ -191,9 +191,12 @@ void Simulation::MoveSpectator(float dt)
     V3 wish=Forward()*float(keys['W']-keys['S'])+Right()*float(keys['D']-keys['A']);
     wish.y+=float(keys[VK_SPACE]-keys[VK_CONTROL]);
     spectatorEye+=Normalize(wish)*(23.f*dt);
-    const float x=arena.halfWidth+35,z=arena.halfDepth+35;
+    // Free flight has a recovery envelope, not player/map collision.
+    // Leave room below the lowest floor as well as beyond the side walls.
+    constexpr float margin=35.f;
+    const float x=arena.halfWidth+margin,z=arena.halfDepth+margin;
     spectatorEye.x=std::clamp(spectatorEye.x,-x,x);
-    spectatorEye.y=std::clamp(spectatorEye.y,.25f,100.f);
+    spectatorEye.y=std::clamp(spectatorEye.y,-margin,100.f);
     spectatorEye.z=std::clamp(spectatorEye.z,-z,z);
 }
 
@@ -201,6 +204,10 @@ void Simulation::Step(float dt)
 {
     sounds.clear();
     ReadControls();
+    // Carry only the part of a held trigger's tick after the cooldown.
+    // Otherwise a 125 ms repeat becomes 140 ms on a 50 Hz room.
+    const float carry=weapon==Gun && inputFrame.mouseDown[0] && !inputFrame.mousePressed[0] &&
+        fireCooldown>0 ? std::max(0.f,dt-fireCooldown) : 0.f;
     UpdateTimers(dt);
     if(advanceWorld) UpdateBots(dt);
     UpdateProjectiles(dt);
@@ -223,8 +230,10 @@ void Simulation::Step(float dt)
     UpdatePickups(dt);
     // A moving player's rendered pose and input ray must use the same frame.
     SyncCamera();
-    if(!spectator && !respawn && !fireCooldown && (inputFrame.mouseDown[0] || inputFrame.mousePressed[0]))
+    if(!spectator && !respawn && !fireCooldown && (inputFrame.mouseDown[0] || inputFrame.mousePressed[0])) {
         Fire();
+        if(weapon==Gun) fireCooldown=std::max(0.f,fireCooldown-carry);
+    }
 }
 
 } // namespace tee

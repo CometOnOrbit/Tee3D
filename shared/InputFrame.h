@@ -7,7 +7,7 @@
 #else
 // The headless room uses the same compact input snapshot as the client.
 enum { VK_TAB=9, VK_CONTROL=17, VK_SPACE=32, VK_ADD=107, VK_SUBTRACT=109,
-       VK_F5=116, VK_OEM_PLUS=187, VK_OEM_MINUS=189, WHEEL_DELTA=120 };
+       VK_F5=116, VK_F6=117, VK_F7=118, VK_OEM_PLUS=187, VK_OEM_MINUS=189, WHEEL_DELTA=120 };
 #endif
 
 // Snapshot consumed once per game frame. Mouse deltas and wheel are accumulated

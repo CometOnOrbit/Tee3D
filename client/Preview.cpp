@@ -1,6 +1,7 @@
 #include "Game.h"
 #include "Preview.h"
 #include "Showcase.h"
+#include "PlayerText.h"
 #include <shellapi.h>
 #include <fstream>
 
@@ -65,7 +66,7 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     app.Select(Gun);
     CAPTURE(shot("sidearm.png"));
     app.Fire();
-    for(int i=0;i<32;++i) app.UpdateInput(1.f/120);
+    for(int i=0;i<15;++i) app.UpdateInput(1.f/120);
     CAPTURE(shot("hit.png"));
     auto advance = [&](int ticks) {
         for(int i=0;i<ticks;++i) app.UpdateInput(1.f/120);
@@ -184,6 +185,14 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     app.inputFrame.keysDown['D'] = true;
     for(int i=0;i<32;++i) app.UpdateInput(1.f/120);
     CAPTURE(shot("jump.png"));
+    app.inputFrame={};
+    app.inputFrame.keysPressed[VK_SPACE]=true;
+    advance(1);
+    app.inputFrame={};
+    advance(7);
+    CAPTURE(shot("double-jump.png"));
+    advance(240);
+    CAPTURE(shot("landed.png"));
     CAPTURE(app.r.Resize(1920,1080));
     reset();
     CAPTURE(shot("arena-1080p.png"));
@@ -247,10 +256,51 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     CAPTURE(shot("chat.png"));
     app.inputFrame.keysPressed[VK_RETURN]=true;
     advance(1);
+    app.inputFrame={};
+    CAPTURE(shot("chat-bubble.png"));
+    app.chat.System("「小风」 #2 加入了游戏");
+    app.chat.System("「阿岚」 #3 被禁言 60 秒");
+    app.chat.System("「夜空」 #4 被踢出了房间");
+    app.chat.System("「青禾」 #5 退出了游戏");
+    CAPTURE(shot("system-chat.png"));
+    app.chat={};
+    app.emotes={};
+    app.effects.clear();
+    app.messageTime=0;
+    app.SetViewMode(2);
+    app.UpdateCamera();
+    CAPTURE(shot("shoulder.png"));
+    app.SetViewMode(3);
+    app.UpdateCamera();
+    CAPTURE(shot("front-view.png"));
+    app.SetViewMode(0);
+    app.UpdateCamera();
     app.SetSpectator(true);
     app.inputFrame.keysPressed[VK_RIGHT]=true;
     advance(1);
     CAPTURE(shot("follow.png"));
+    app.SetSpectator(false);
+    reset();
+    app.bots[1].peerId=2;
+    app.peerNames[2]="夏天";
+    app.bots[3].peerId=3;
+    app.peerNames[3]="小风";
+    app.bots[3].typing=true;
+    app.chat.System("「小风」 #3 加入了游戏");
+    app.chat.Receive(2,playertext::Encode("要不要来一局？"),"夏天");
+    CAPTURE(shot("chat-players.png"));
+    app.chat={};
+    app.bots[3].typing=false;
+    const auto original=app.bots[2];
+    app.bots[2].pos=Lerp(app.camEye,app.player+app.BodyOffset,.5f)-app.BodyOffset;
+    app.UpdateCamera();
+    CAPTURE(shot("occluded.png"));
+    app.bots[2]=original;
+    app.UpdateCamera();
+    app.Select(Shotgun);
+    app.Fire();
+    advance(2);
+    CAPTURE(shot("scatter.png"));
 #undef CAPTURE
     return S_OK;
 }

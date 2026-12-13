@@ -4,16 +4,16 @@
 namespace tee {
 namespace {
 
-void Accelerate(V3 &velocity, V3 wish, bool grounded, float dt)
+void Accelerate(V3 &velocity, V3 wish, bool grounded, float dt,const tuning::Rules &rules)
 {
-    const float decay = tuning::Retention(grounded,dt);
+    const float decay = rules.Retention(grounded,dt);
     const V3 horizontal{velocity.x,0,velocity.z};
     V3 result = horizontal*decay;
     if(LenSq(wish)>.001f) {
         // Only cap new acceleration, not velocity carried from a prior
         // jump, hook or blast. Steering damps the perpendicular component.
-        const float limit = grounded ? tuning::GroundSpeed : tuning::AirSpeed;
-        const float accel = grounded ? tuning::GroundAcceleration : tuning::AirAcceleration;
+        const float limit = (grounded ? rules.groundSpeed : rules.airSpeed)*tuning::SpeedUnit;
+        const float accel = (grounded ? rules.groundAccel : rules.airAccel)*tuning::AccelUnit;
         const float along = Dot(horizontal,wish);
         const float steer = along+std::clamp(limit-along,0.f,accel*dt);
         result += wish*(steer-along*decay);
@@ -45,7 +45,7 @@ void Simulation::MovePlayer(float dt)
 {
     if(inputFrame.keysPressed[VK_SPACE] && (grounded || doubleJump)) {
         Sound(grounded ? Cue::Jump : Cue::AirJump,player+BodyOffset,.75f);
-        velocity.y = grounded ? tuning::Jump : tuning::AirJump;
+        velocity.y = (grounded ? rules.jump : rules.airJump)*tuning::SpeedUnit;
         doubleJump = grounded;
         grounded = false;
     }
@@ -58,8 +58,8 @@ void Simulation::MovePlayer(float dt)
     const int steps = std::max(1,int(std::ceil(dt*200)));
     const float step = dt/steps;
     for(int i=0;i<steps;++i) {
-        Accelerate(velocity,wish,grounded,step);
-        velocity.y -= tuning::Gravity*step;
+        Accelerate(velocity,wish,grounded,step,rules);
+        velocity.y -= rules.gravity*tuning::AccelUnit*step;
         UpdateHook(step);
         MoveTargets(step);
         const bool landing=!grounded && velocity.y<-4;

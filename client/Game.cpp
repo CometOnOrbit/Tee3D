@@ -2,11 +2,28 @@
 
 namespace tee {
 
+// A player passing behind the subject must never push the camera. Fade
+// just the intervening model (and its label), including when following.
+float App::PeerOpacity(const Bot &bot) const
+{
+    if(LenSq(camEye-r.eye)>.0001f) return 1;
+    const Bot *tracked=spectator && following>=0 && following<int(bots.size()) ? &bots[following] : nullptr;
+    if(tracked==&bot) return followFirst ? 0.f : bodyOpacity;
+    if(spectator ? (!tracked || followFirst) : (firstPerson || respawn>0)) return 1;
+    const V3 focus=(tracked ? tracked->pos : player)+BodyOffset;
+    const V3 segment=camEye-focus,delta=bot.pos+BodyOffset-focus;
+    const float u=Dot(delta,segment)/std::max(.0001f,LenSq(segment));
+    if(u<=0) return 1;
+    const float gap=Len(delta-segment*std::min(u,1.f));
+    const float t=std::clamp((gap-.82f)/.97f,0.f,1.f);
+    return t*t*(3-2*t);
+}
+
 void App::UpdateCamera()
 {
     SyncCamera();
     if(FollowCamera()) return;
-    r.View(camEye,camTarget,Cross(Right(),aimDir));
+    r.View(camEye,camTarget,CameraUp());
 }
 
 void App::SetConsole(bool visible)
@@ -90,7 +107,7 @@ void App::UpdateInput(float dt)
     }
     Step(dt);
     PlaySounds();
-    if(!FollowCamera()) r.View(camEye,camTarget,Cross(Right(),aimDir));
+    if(!FollowCamera()) r.View(camEye,camTarget,CameraUp());
 }
 
 void App::PlaySounds()

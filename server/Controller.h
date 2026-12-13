@@ -15,6 +15,7 @@ struct Controller {
     int Join();
     void Leave(int id);
     bool Kicked(int id) const;
+    bool SendKickReason(int id) const;
     void Command(int id,std::string_view line);
     void Tick();
     std::string Frame(int id,bool *notice=nullptr);
@@ -23,6 +24,8 @@ private:
     using TickNumber=uint64_t;
     struct Player {
         bool occupied{},kicked{},admin{};
+        bool social{},announced{},expelled{};
+        TickNumber joinedAt{},mutedUntil{};
         TickNumber lastInput{},window{},nextAuth{},nextObserve{},nextVote{},nextChat{};
         unsigned commands{};
         uint32_t received{},simulated{};
@@ -48,7 +51,11 @@ private:
 
     void Load(ArenaId map,bool reset);
     void Broadcast(std::string_view text);
-    void Remove(int id);
+    std::string Label(int id) const;
+    void Announce(const std::string &text);
+    void AnnounceJoin(int id);
+    void SetMute(int id,int seconds);
+    void Remove(int id,bool expelled=false);
     void Propose(int id,int kind,int target);
     void Vote(int id,int choice);
     void Resolve(bool passed);

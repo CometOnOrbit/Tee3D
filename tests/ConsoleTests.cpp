@@ -112,6 +112,24 @@ void Commands()
     Run(app,"volume 30");
     Run(app,"fps 1");
     Run(app,"mute");
+    Run(app,"tune gravity 0.25");
+    CHECK(app.rules.gravity==.5f && ConsoleTest::Logged(app.console,"Admin only"));
+    app.localAdmin=true;
+    Run(app,"tune gravity 0.25");
+    Run(app,"tune gravity nan");
+    CHECK(app.rules.gravity==.25f);
+    Run(app,"tune gravity");
+    CHECK(ConsoleTest::Logged(app.console,"gravity = 0.25"));
+    Run(app,"tune_dump");
+    CHECK(ConsoleTest::Logged(app.console,"hook_length = 380"));
+    Run(app,"tune_reset");
+    CHECK(app.rules==tuning::Rules{});
+    app.localAdmin=false;
+    Run(app,"mute_chat 2 30");
+    CHECK(ConsoleTest::Logged(app.console,"Join a room first.") && app.muted);
+    Run(app,"mute_chat 1 3601");
+    Run(app,"unmute_chat 2 5");
+    CHECK(ConsoleTest::Logged(app.console,"Usage: mute_chat") && ConsoleTest::Logged(app.console,"Usage: unmute_chat"));
     Run(app,"sensitivity 1.5");
     Run(app,"weapon 4");
     for(const auto *bad:{"weapon 0","weapon 9","weapon 2x","volume -2","volume 101",

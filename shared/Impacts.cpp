@@ -10,7 +10,7 @@ void Simulation::CastBeam(V3 origin, V3 direction, float remaining, bool allowBo
     if(hit.floor && arena.id==ArenaId::Baseplate) end.y=0;
     const bool reflects = allowBounce && hit.floor && remaining-hit.distance>.001f;
     beams.push_back({origin,end,age,reflects,hit.normal});
-    if(hit.bot>=0) HitBot(hit.bot,tuning::LaserDamage,end);
+    if(hit.bot>=0 && rules.laserDamage>0) HitBot(hit.bot,rules.laserDamage,end);
 }
 
 void Simulation::UpdateBeams(float dt)
@@ -29,7 +29,8 @@ void Simulation::UpdateBeams(float dt)
         Sound(Cue::Bounce,old.b,.90f);
         const V3 normal=old.normal;
         const V3 reflected=Normalize(incoming-normal*(2*Dot(incoming,normal)));
-        CastBeam(old.b,reflected,tuning::LaserTravel-Len(incoming),false,now-tuning::BounceTime);
+        const float left=rules.laserReach*tuning::UnitsPerPixel-Len(incoming);
+        if(left>0) CastBeam(old.b,reflected,left,false,now-tuning::BounceTime);
     }
     std::erase_if(beams,[](const Beam& beam) {
         return beam.age>=tuning::BeamFade+(beam.reflects ? tuning::BounceTime : 0);

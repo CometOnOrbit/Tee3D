@@ -34,7 +34,7 @@ private:
     float extrapolated{};
     int id{};
     int pingMs{-1};
-    bool udp{};
+    bool udp{},social{};
     std::string status;
 };
 

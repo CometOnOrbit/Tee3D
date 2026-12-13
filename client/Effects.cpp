@@ -53,6 +53,11 @@ void Scatter(Renderer &r, const Effect &effect)
 
 void DrawEffects(Renderer &r, const Simulation &game)
 {
+    for(const auto &t:game.tracers) {
+        const float u=std::clamp(t.age/Tracer::Lifetime,0.f,1.f);
+        const V3 a=Lerp(t.start,t.end,u*u);
+        Rod(r,a,t.end,.032f*(1-u),Color::Hex(0xffe09a),0,Paint::Flat);
+    }
     for(const auto &shot : game.shots) {
         V3 p = shot.pos;
         V3 along = Normalize(shot.vel);

@@ -11,13 +11,13 @@ void Foot(Renderer &r, const Actor &actor, V3 side, V3 front, float sign, Color 
     const float swing = sign*std::sin(actor.phase)*speed;
     const float lift = std::max(0.f,sign*std::cos(actor.phase))*speed;
     const V3 travel = Normalize(V3{actor.velocity.x,0,actor.velocity.z});
-    const V3 origin = actor.at + side*(sign*.378f) + front*.12f;
+    const V3 origin = actor.at + side*(sign*(actor.airborne ? .47f : .378f)) + front*(actor.airborne ? 0.f : .12f);
     const float tilt = actor.airborne ? .38f*sign : .24f*lift;
     const V3 toes = Normalize(front+side*(sign*.18f));
     const V3 x = Cross(toes,Up);
     const V3 z = -toes*std::cos(tilt) - Up*std::sin(tilt);
     const V3 y = Cross(z,x);
-    const V3 motion = actor.airborne ? front*(.22f*sign)+Up*.12f :
+    const V3 motion = actor.airborne ? front*(.18f*sign)-Up*.015f :
         travel*(.32f*swing) + Up*(.20f*lift);
     const V3 at = origin + Up*.222f + motion;
     r.Draw(r.sphere,Basis(x*.699f,y*.356f,z*.914f,at),color,.044f);
@@ -66,7 +66,7 @@ void DrawActor(Renderer &r, const Actor &actor)
                     -side*(sign*follow*.10f) + front*(.136f*std::sin(cycle*PI));
     const float hit = std::clamp(actor.hurt*1.6f,0.f,1.f);
     colors.body = Mix(colors.body,{},hit*.78f);
-    colors.feet = Mix(colors.feet,{},hit*.53f);
+    colors.feet = actor.jumpSpent ? Color::Hex(0x17151c) : Mix(colors.feet,{},hit*.53f);
     colors.hands = Mix(colors.hands,{},hit*.53f);
 
     // The outline adds .06 to the radius, matching the simulation's .86.

@@ -209,6 +209,34 @@ int main()
 {
     using namespace tee;
     MovementPrediction();
+    {
+        App view;
+        view.InitWorld();
+        view.UpdateCamera();
+        auto &b=view.bots[0];
+        CHECK(view.PeerOpacity(b)==1);
+        b.pos=Lerp(view.camEye,view.player+view.BodyOffset,.5f)-view.BodyOffset;
+        CHECK(view.PeerOpacity(b)==0);
+        b.pos=view.camEye-view.BodyOffset;
+        CHECK(view.PeerOpacity(b)==0);
+        b.pos.x+=2;
+        CHECK(view.PeerOpacity(b)==1);
+    }
+    {
+        App app;
+        app.InitWorld();
+        float alpha;
+        app.chat.Receive(2,"e4bda0e5a5bd","Bob");
+        app.chat.System("房间测试");
+        CHECK(app.chat.Recent(2,alpha)=="你好" && alpha==1);
+        app.chat.ClearPeer(2);
+        CHECK(app.chat.Recent(2,alpha).empty());
+        app.chat.Receive(2,"41","New");
+        app.chat.Update(app,4.8f);
+        CHECK(app.chat.Recent(2,alpha)=="A" && alpha<.5f);
+        app.chat.Update(app,.3f);
+        CHECK(app.chat.Recent(2,alpha).empty());
+    }
     Realtime();
     PredictionSmoothing();
     {
@@ -230,6 +258,21 @@ int main()
         CHECK(view.FollowCamera() && view.following==2);
         view.bots[2].kicked=true;
         CHECK(!view.FollowCamera() && view.following==-1);
+    }
+    for(auto map:{ArenaId::Baseplate,ArenaId::DM1}) {
+        App view;
+        view.InitWorld(map);
+        view.SetSpectator(true);
+        view.spectatorEye={0,1,0};
+        view.inputFrame.keysDown[VK_CONTROL]=true;
+        for(int i=0;i<4;++i) view.UpdateInput(.1f);
+        CHECK(view.camEye.y<-7 && Len(view.camEye-view.spectatorEye)<.001f);
+        view.inputFrame={};
+        view.inputFrame.keysDown[VK_SPACE]=true;
+        for(int i=0;i<4;++i) view.UpdateInput(.1f);
+        CHECK(std::abs(view.camEye.y-1)<.001f);
+        view.SetSpectator(false);
+        CHECK(Len(view.player-view.arena.spawn)<.001f);
     }
     App a;
     a.InitWorld(ArenaId::DM1);
@@ -309,6 +352,7 @@ int main()
     CHECK(!a.vote.active && !a.bots[2].kicked && !a.bots[1].alive);
     a.StartVote(Proposal::Kick,0);
     a.CastVote(true);
+    CHECK(a.chat.LastSystem()=="机器人 1 已被踢出");
     a.StartVote(Proposal::Map,0);
     a.CastVote(true);
     CHECK(a.arena.id==ArenaId::Baseplate && a.bots[0].kicked && a.bots[1].spectator);

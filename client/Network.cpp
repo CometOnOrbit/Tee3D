@@ -77,6 +77,7 @@ struct NetworkClient::Session {
             if(result<0) { Fail("连接已断开"); return; }
             if(now-last>6s) { Fail("等待服务器快照超时"); return; }
             if(result>0) {
+                if(packet=="kicked") { Fail("你已被踢出房间"); return; }
                 if(packet=="removed") { Fail("已离开房间"); return; }
                 last=now;
             }
@@ -94,7 +95,15 @@ struct NetworkClient::Session {
                     untilSample=12;
                 }
                 if(result>0) {
-                    if(frames.size()>=16) frames.pop_front();
+                    if(frames.size()>=16) {
+                        // On a stalled render thread, discard plain snapshots
+                        // before the reliable ones carrying chat and events.
+                        const auto plain=std::find_if(frames.begin(),frames.end(),[](const auto &frame) {
+                            const auto end=frame.find('\n');
+                            return end!=frame.npos && end>0 && frame[end-1]==' ';
+                        });
+                        frames.erase(plain==frames.end() ? frames.begin() : plain);
+                    }
                     frames.push_back(std::move(packet));
                 }
                 outgoing.swap(commands);
@@ -105,7 +114,7 @@ struct NetworkClient::Session {
                     if(sequenced) {
                         if(sent.size()==Prediction::MaxSamples) sent.pop_front();
                         sent.push_back({++sequence,input.down|input.edge,input.yaw,input.pitch,
-                                        input.zoom,input.view!=0});
+                                        input.zoom,input.view==1,input.view==2});
                     }
                     // Consume clears edges, so the probe cannot repeat a
                     // jump or click even if it crosses a server tick.
@@ -152,6 +161,7 @@ void NetworkClient::Disconnect()
     id=0;
     pingMs=-1;
     udp=false;
+    social=false;
     prediction.Reset();
     motion={};
     lastAck=0;
@@ -175,14 +185,14 @@ void NetworkClient::Controls(App &app,bool blocked,int emote)
     c.yaw=app.yaw;
     c.pitch=app.pitch;
     c.zoom=app.cameraDistance;
-    c.view=app.firstPerson;
+    c.view=app.firstPerson ? 1 : social && app.shoulderView ? 2 : 0;
     link->haveInput=true;
     if(app.pendingSlot) c.slot=std::exchange(app.pendingSlot,0);
     if(blocked) { c.edge=c.slot=0; c.emote=-1; return; }
     const auto &f=app.inputFrame;
     const auto &k=f.keysDown;
     c.down=k['W']+2*k['A']+4*k['S']+8*k['D']+16*k[VK_SPACE]+32*k[VK_CONTROL]+
-           128*f.mouseDown[0]+256*f.mouseDown[1];
+           128*f.mouseDown[0]+256*f.mouseDown[1]+2048*(social && app.chat.open);
     c.edge|=64*f.keysPressed[VK_SPACE]+512*f.mousePressed[0]+1024*f.mousePressed[1];
     if(emote>=0) c.emote=emote;
 }
@@ -216,7 +226,7 @@ void NetworkClient::Poll(App &app)
         error=link->error;
     }
     auto failure=[&](std::string_view text){
-        app.DisconnectRoom();
+        app.DisconnectRoom(text);
         status=text;
         app.SetMessage(status);
         app.console.Notice("Room disconnected.",true);
@@ -260,11 +270,11 @@ void NetworkClient::Poll(App &app)
         const float yaw=app.yaw,pitch=app.pitch;
         if(changed) {
             const float sensitivity=app.sensitivity,zoom=app.cameraDistance;
-            const bool first=app.firstPerson;
+            const int mode=app.ViewMode();
             app.InitWorld(ArenaId(map));
             app.sensitivity=sensitivity;
             app.cameraDistance=zoom;
-            app.firstPerson=first;
+            app.SetViewMode(mode);
             app.emotes={};
             app.menu.ResetList();
         }
@@ -277,6 +287,10 @@ void NetworkClient::Poll(App &app)
             wire::Transfer(data,app);
             ack=0;
             if(!data.data.empty()) wire::PredictionState(data,app,ack);
+            if(!data.data.empty()) {
+                wire::SocialState(data,app);
+                social=true;
+            }
             if(!data.data.empty()) throw wire::Reader::Invalid{};
         } catch(const wire::Reader::Invalid &) {
             failure("服务器数据错误");
@@ -289,6 +303,8 @@ void NetworkClient::Poll(App &app)
                    LenSq(e.pos-app.arena.spawn-App::BodyOffset)<.0001f;
         });
         reset|=changed || observer!=app.spectator || dead!=(app.respawn>0) || app.time<time || spawned;
+        for(const auto &bot:app.bots) if(bot.peerId && bot.kicked && bot.peerId!=id)
+            app.chat.ClearPeer(bot.peerId);
         motion.Push(app,changed || observer!=app.spectator);
         if(!changed && observer==app.spectator) {
             // Do not rewind the local mouse to the delayed server view.
@@ -298,7 +314,9 @@ void NetworkClient::Poll(App &app)
         }
         if(app.vote.active && !v.active) app.menu.ClearSelection();
         app.vote=v;
-        if(notice.starts_with("names ")) {
+        if(notice.starts_with("system ")) {
+            app.chat.System(notice.substr(7));
+        } else if(notice.starts_with("names ")) {
             app.ReceiveNames(std::string_view(notice).substr(6));
         } else if(notice.starts_with("chat ") && notice.size()>7 && notice[5]>='1' && notice[5]<='8') {
             const int peer=notice[5]-'0';
@@ -328,7 +346,7 @@ void App::ConnectRoom()
     console.Notice("Connecting to room...");
 }
 
-void App::DisconnectRoom()
+void App::DisconnectRoom(std::string_view reason)
 {
     network.Disconnect();
     peerNames={};
@@ -336,6 +354,7 @@ void App::DisconnectRoom()
     pendingSlot=0;
     if(offline) {
         chat={};
+        chat.System(std::string(reason));
         input.SetGameplayCapture(!paused && !console.open);
         const float sens=sensitivity;
         static_cast<Simulation &>(*this)=std::move(*offline);

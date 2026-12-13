@@ -44,6 +44,18 @@ float Boom(float wanted,float angle)
     return std::lerp(wanted,.16f,tilt);
 }
 
+float OrbitRadius(float distance,bool side)
+{
+    return side ? std::max(4.65f,.78f*distance) : distance;
+}
+
+float SideOffset(float radius,float angle)
+{
+    // A fixed right-shoulder line at a given zoom and pitch. Collapse
+    // smoothly to the body axis when looking at the feet or straight up.
+    return std::min(1.68f,radius*.30f)*std::max(0.f,std::cos(angle));
+}
+
 // Entry distance on a normalized ray. A ray already inside a body hits it
 // immediately, which is important for short moves at point-blank range.
 float SphereEntry(V3 from, V3 dir, V3 center, float radius)
@@ -70,6 +82,14 @@ V3 Simulation::Right() const
     return {std::cos(yaw), 0, std::sin(yaw)};
 }
 
+V3 Simulation::CameraUp() const
+{
+    // The front camera looks back, so its screen right is the opposite
+    // of the player's. Use yaw (not world-up) to remain stable at the poles.
+    const V3 right=frontView && !firstPerson && !spectator ? -Right() : Right();
+    return Normalize(Cross(right,aimDir));
+}
+
 Simulation::Contact Simulation::Trace(V3 origin, V3 dir, float limit) const
 {
     Contact result{limit};
@@ -89,32 +109,56 @@ float Simulation::CameraRise() const
 {
     // At a 56 degree vertical FOV this projects the player center to 70% of
     // the frame. Limit the offset at long zooms to preserve close targeting.
-    return Shoulder(cameraDistance,pitch);
+    return Shoulder(OrbitRadius(cameraDistance,shoulderView),pitch);
 }
 
 void Simulation::ChangeView(bool toFirstPerson, float distance)
 {
-    // Preserve the point under the reticle, not a stale pitch from the last
-    // time this view was used. In third person dot(target, up) = camera rise.
+    Reframe(toFirstPerson ? 1 : firstPerson ? 0 : ViewMode(),distance);
+}
+
+void Simulation::SetViewMode(int mode)
+{
+    if(mode<0 || mode>3 || mode==ViewMode()) return;
+    Reframe(mode,cameraDistance);
+}
+
+void Simulation::Reframe(int mode,float distance)
+{
+    // Preserve the target only on an explicit view/zoom change. Normal
+    // camera updates must never rotate when a moving target crosses it.
     SyncCamera();
-    firstPerson = toFirstPerson;
-    cameraDistance = distance;
+    const bool wasSide=shoulderView;
+    firstPerson=mode==1;
+    shoulderView=mode==2;
+    frontView=mode==3;
+    cameraDistance=distance;
+    if(spectator) return;
     const V3 delta = aimPoint - player - BodyOffset - (firstPerson ? EyeLift : V3{});
-    pitch = std::atan2(delta.y, std::hypot(delta.x, delta.z));
+    const float flat=std::hypot(delta.x,delta.z);
+    const float radius=OrbitRadius(distance,shoulderView);
+    // Do not spin the player when the target is inside the shoulder offset.
+    auto side=[&](float angle) {
+        return shoulderView ? std::min(flat*.6f,SideOffset(radius,angle)) : 0.f;
+    };
+    pitch = std::atan2(delta.y,flat);
     if(!firstPerson) {
-        // Invert the pitch-dependent shoulder offset, including when aiming
-        // at the ground close enough to be inside the usual camera rise.
-        const float flat=std::hypot(delta.x,delta.z);
-        float low=MinPitch, high=pitch;
+        float low=MinPitch, high=MaxPitch;
         for(int j=0;j<22;++j) {
             const float mid=(low+high)*.5f;
-            const float height=delta.y*std::cos(mid)-flat*std::sin(mid);
-            if(height>Shoulder(distance,mid)) low=mid;
+            const float x=side(mid);
+            const float forward=std::sqrt(flat*flat-x*x);
+            const float height=delta.y*std::cos(mid)-forward*std::sin(mid);
+            if(height>Shoulder(radius,mid)) low=mid;
             else high=mid;
         }
         pitch=(low+high)*.5f;
     }
-    pitch = std::clamp(pitch, MinPitch, MaxPitch);
+    if((wasSide || shoulderView) && flat>.001f) {
+        const float heading=std::atan2(delta.x,-delta.z)-std::asin(side(pitch)/flat);
+        yaw=std::remainder(yaw+std::clamp(std::remainder(heading-yaw,2*PI),-.65f,.65f),2*PI);
+    }
+    SyncCamera();
 }
 
 void Simulation::SyncCamera()
@@ -128,21 +172,15 @@ void Simulation::SyncCamera()
         return;
     }
     const V3 up = Cross(Right(), aimDir);
-    const float boom=firstPerson ? 0.f : Boom(cameraDistance,pitch);
-    float shoulder=CameraRise();
+    const float orbit=OrbitRadius(cameraDistance,shoulderView);
+    const float boom=firstPerson ? 0.f : Boom(orbit,pitch);
+    const float side=shoulderView ? SideOffset(orbit,pitch) : 0;
+    const V3 offset=firstPerson ? EyeLift : up*CameraRise()+Right()*side;
     V3 normal{};
-    if(!firstPerson && !arena.solids.empty())
-        arena.Cast(center,up,shoulder,normal,.24f);
-    const V3 pivot = center + (firstPerson ? EyeLift : up * shoulder);
-
-    // Begin at the player's depth so targets behind the player never steal
-    // the reticle. Aim through a visible sphere to its projected mid-plane:
-    // switching views then preserves the same spot even at very close range.
-    const Contact hit = Trace(pivot, aimDir, 160);
-    const float distance = hit.bot >= 0
-        ? std::max(0.f, Dot(bots[hit.bot].pos + BodyOffset - pivot, aimDir))
-        : hit.distance;
-    aimPoint = pivot + aimDir * distance;
+    V3 pivot=center+offset;
+    float pivotReach=Len(offset);
+    if(!firstPerson && !arena.solids.empty() && arena.Cast(center,Normalize(offset),pivotReach,normal,.24f))
+        pivot=center+Normalize(offset)*pivotReach;
 
     // Anticipate the floor instead of hitting a hard pitch stop. Compress
     // the arm before reaching the horizon of the ground-level orbit.
@@ -157,18 +195,9 @@ void Simulation::SyncCamera()
     }
     camEye=pivot-aimDir*arm;
     if(!firstPerson) {
-        // A shallow ramp over nearby balls avoids the jump from a full
-        // boom to a point-blank camera when a tangent crosses a sphere.
-        float minimum=floor+Clearance;
-        camEye.y=std::max(camEye.y,minimum);
-        for(const Bot &bot:bots) {
-            if(!bot.alive) continue;
-            const V3 delta=camEye-bot.pos-BodyOffset;
-            const float rise=1.22f-.58f*std::hypot(delta.x,delta.z);
-            const float over=Smooth((delta.y+2.6f)/1.7f);
-            minimum=std::max(minimum,camEye.y+std::max(0.f,rise-delta.y)*over);
-        }
-        camEye.y=std::max(camEye.y,minimum);
+        // Only terrain shortens the arm. Players obstructing the view are
+        // faded in the render pass and cannot push or steer the camera.
+        camEye.y=std::max(camEye.y,floor+Clearance);
         if(!arena.solids.empty()) {
             // Trace back from the pivot and then check sight of the actual
             // player. A low ceiling or an inside corner can block either.
@@ -180,7 +209,31 @@ void Simulation::SyncCamera()
                 }
             }
         }
-        aimDir=Normalize(aimPoint-camEye);
+    }
+
+    // Trace along the fixed optical axis at the player's depth. This also
+    // handles terrain clipping where the eye is no longer on the ideal boom.
+    const V3 origin=camEye+aimDir*std::max(0.f,Dot(pivot-camEye,aimDir));
+    const Contact hit=Trace(origin,aimDir,160);
+    const float distance=hit.bot>=0
+        ? std::max(0.f,Dot(bots[hit.bot].pos+BodyOffset-origin,aimDir))
+        : hit.distance;
+    aimPoint=origin+aimDir*distance;
+
+    // A reverse shot changes only composition, not the simulation ray.
+    if(frontView && !firstPerson) {
+        const float radius=cameraDistance*.81f;
+        const float bottom=floor+Clearance-center.y;
+        const float lift=std::max(bottom,radius*std::sin(pitch+.24f*std::cos(pitch)));
+        const float reach=std::sqrt(std::max(0.f,radius*radius-lift*lift));
+        const V3 out=Normalize(V3{reach*std::sin(yaw),lift,-reach*std::cos(yaw)});
+        float length=radius;
+        if(arena.Cast(center,out,length,normal,.18f)) length=std::max(.01f,length-.025f);
+        camEye=center+out*length;
+        camTarget=center;
+        aimDir=-out;
+        bodyOpacity=Smooth((length-1.3f)/1.6f);
+        return;
     }
     camTarget = camEye + aimDir * 10;
     // Keep feet, hook and shadow anchored to the same physical coordinates.
@@ -196,7 +249,7 @@ void Simulation::SyncCamera()
 V3 Simulation::WorldAim() const
 {
     const V3 direction = Normalize(aimPoint - player - BodyOffset);
-    return LenSq(direction) > 0 ? direction : aimDir;
+    return LenSq(direction) > 0 ? direction : Forward();
 }
 
 V3 Simulation::Muzzle() const
@@ -207,8 +260,8 @@ V3 Simulation::Muzzle() const
     V3 point = firstPerson
         ? camEye + aimDir * 1.10f + right * .25f - Cross(right, aimDir) * .145f
         : player + BodyOffset + right * .82f + WorldAim() * 1.10f - V3{0, .1f, 0};
-    const float down=Smooth((-WorldAim().y-.76f)/.24f);
-    point=Lerp(point,player+BodyOffset+WorldAim()*.64f,down);
+    const float vertical=Smooth((std::abs(WorldAim().y)-.76f)/.24f);
+    point=Lerp(point,player+BodyOffset+WorldAim()*.64f,vertical);
     point.y = std::max(.12f, point.y);
     if(!arena.solids.empty()) {
         const V3 center=player+BodyOffset,dir=Normalize(point-center);
@@ -232,8 +285,12 @@ void Simulation::ReadControls()
     const int zoomOut = pressed[VK_OEM_MINUS] || pressed[VK_SUBTRACT];
     const int zoom=zoomOut-zoomIn-(zoomWheel ? notches : 0);
     const float distance = std::clamp(cameraDistance + zoom*.65f, 4.65f, 11.f);
-    if(!spectator && (pressed[VK_F5] || distance != cameraDistance))
-        ChangeView(firstPerson != pressed[VK_F5], distance);
+    if(!spectator) {
+        if(pressed[VK_F5]) SetViewMode(firstPerson ? 0 : 1);
+        else if(pressed[VK_F6]) SetViewMode(shoulderView ? 0 : 2);
+        else if(pressed[VK_F7]) SetViewMode(frontView ? 0 : 3);
+        if(distance!=cameraDistance) ChangeView(firstPerson,distance);
+    }
 
     // There is one authoritative orientation. Strafing only uses the right
     // vector; neither keyboard input nor velocity is allowed to write yaw.

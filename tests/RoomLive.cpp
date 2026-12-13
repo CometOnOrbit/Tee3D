@@ -129,12 +129,25 @@ int main(int argc,char**argv)
     if(!spin([&]{return Len(b.bots.at(3+id).pos-start)>.7f && Len(a.player-start)>.7f;})) return 3;
     a.inputFrame={};
     if(full && occupied==2) {
+        if(a.chat.LastSystem().find("测试 B")==std::string::npos) return 31;
+        auto jump=[&] {
+            b.inputFrame.keysPressed[VK_SPACE]=true;
+            b.UpdateInput(.01f);
+            b.inputFrame={};
+        };
+        jump();
+        if(!spin([&]{return !b.grounded && a.bots.at(3+peer).velocity.y>0;})) return 32;
+        jump();
+        if(!spin([&]{return !a.bots.at(3+peer).doubleJump;})) return 33;
+        if(!spin([&]{return a.bots.at(3+peer).doubleJump && b.grounded;})) return 34;
+        std::puts("System join and remote double jump passed.");
         {
             Transport observer;
             std::string line;
             if(!observer.Connect("127.0.0.1",21451) || !observer.Receive(line)) return 14;
             a.inputFrame.keysPressed['T']=true;
             a.UpdateInput(.01f);
+            if(!spin([&]{return b.bots.at(3+id).typing;})) return 35;
             a.inputFrame.text="你好";
             a.inputFrame.keysPressed[VK_RETURN]=true;
             a.UpdateInput(.01f);
@@ -148,6 +161,8 @@ int main(int argc,char**argv)
                 }
             }
             if(!received) return 15;
+            float opacity;
+            if(!spin([&]{return !b.bots.at(3+id).typing && b.chat.Recent(id,opacity)=="你好";})) return 36;
             std::puts("T key and Chinese chat broadcast passed.");
         }
         // Explicit, opt-in test only on the owner's empty room.
@@ -168,6 +183,17 @@ int main(int argc,char**argv)
         a.UpdateInput(.01f);
         a.SetConsole(false);
         if(!spin([&]{return a.armor==10 && a.Owns(Grenade);} )) return 6;
+        a.AdminCommand("mute_chat",std::to_string(peer)+" 5");
+        if(!spin([&]{return b.chat.LastSystem().ends_with("被禁言 5 秒");})) return 37;
+        b.network.Command("chat 41");
+        if(!spin([&]{return b.chat.LastSystem().starts_with("你已被禁言");})) return 38;
+        a.AdminCommand("unmute_chat",std::to_string(peer));
+        if(!spin([&]{return b.chat.LastSystem().ends_with("已解除禁言");})) return 39;
+        a.AdminCommand("tune","gravity 0.4");
+        if(!spin([&]{return a.rules.gravity==.4f && b.rules.gravity==.4f;})) return 40;
+        a.AdminCommand("tune_reset",{});
+        if(!spin([&]{return b.rules==tuning::Rules{};})) return 41;
+        std::puts("Typing, chat bubbles, mute and shared tuning passed.");
         a.StartVote(Proposal::Map,0);
         if(!spin([&]{return a.vote.active && b.vote.active && a.vote.total==2;})) return 7;
         b.CastVote(true);
@@ -176,6 +202,9 @@ int main(int argc,char**argv)
         if(!spin([&]{return a.arena.id==ArenaId::Baseplate && b.arena.id==ArenaId::Baseplate;})) return 9;
         b.SetSpectator(true);
         if(!spin([&]{return b.spectator && a.bots.at(3+peer).spectator;})) return 10;
+        b.inputFrame.keysDown[VK_CONTROL]=true;
+        if(!spin([&]{return b.camEye.y<-4;})) return 42;
+        b.inputFrame={};
         for(int n=0;n<5;++n) {
             b.inputFrame.keysPressed[VK_RIGHT]=true;
             b.UpdateInput(.01f);
@@ -190,6 +219,8 @@ int main(int argc,char**argv)
         std::puts("Spectator first-person follow passed.");
         a.AdminCommand("kick",std::to_string(peer));
         if(!spin([&]{return !b.network.Connected() && a.bots.at(3+peer).kicked;})) return 11;
+        if(!a.chat.LastSystem().ends_with("被踢出了房间") || b.chat.LastSystem()!="你已被踢出房间")
+            return 43;
         a.AdminCommand("map","dm1");
         if(!spin([&]{return a.arena.id==ArenaId::DM1;})) return 12;
         std::puts("Live admin boundary, vote, change map, spectate, kick passed.");

@@ -28,11 +28,13 @@ void Prediction::Reconcile(Simulation &game,uint32_t ack,V3 previous,float previ
     if(!ack) return;
     auto input=std::move(game.inputFrame);
     const auto yaw=game.yaw,pitch=game.pitch,zoom=game.cameraDistance;
-    const bool first=game.firstPerson;
+    const bool first=game.firstPerson,shoulder=game.shoulderView,front=game.frontView;
     for(const auto &m:pending) {
         game.yaw=m.yaw;
         game.pitch=m.pitch;
         game.firstPerson=m.first;
+        game.shoulderView=m.shoulder;
+        game.frontView=false;
         game.cameraDistance=m.distance;
         auto &f=game.inputFrame;
         f={};
@@ -49,6 +51,8 @@ void Prediction::Reconcile(Simulation &game,uint32_t ack,V3 previous,float previ
     game.yaw=yaw;
     game.pitch=pitch;
     game.firstPerson=first;
+    game.shoulderView=shoulder;
+    game.frontView=front;
     game.cameraDistance=zoom;
     const auto delta=previous-game.player;
     if(LenSq(delta)<1.5f*1.5f) {
@@ -121,6 +125,7 @@ std::vector<Bot> &RemoteMotion::SampleFrame(float dt)
         if(!out.alive || !p.alive || !q.alive || p.peerId!=out.peerId || q.peerId!=out.peerId ||
            LenSq(p.pos-q.pos)>9 || LenSq(q.pos-out.pos)>9 || out.spawnFlash>p.spawnFlash) continue;
         out.pos=Lerp(p.pos,q.pos,t);
+        out.doubleJump=t<.5f ? p.doubleJump : q.doubleJump;
         out.yaw=p.yaw+std::remainder(q.yaw-p.yaw,2*PI)*t;
         out.pitch=std::lerp(p.pitch,q.pitch,t);
         out.stride=p.stride+std::remainder(q.stride-p.stride,2*PI)*t;

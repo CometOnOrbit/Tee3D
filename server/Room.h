@@ -8,6 +8,7 @@ struct Room {
         bool joined{};
         Simulation game;
         int emote{-1};
+        bool typing{};
         float emoteLeft{};
         float spawnFlash{};
     };
@@ -21,6 +22,8 @@ struct Room {
     void BotAction(int botIndex,bool kick);
     void Give(int id);
     void Respawn(int id);
+    const tuning::Rules &Rules() const { return world.rules; }
+    void SetRules(const tuning::Rules &rules);
     void Tick(); // 50 Hz
     Simulation Snapshot(int id) const;
 

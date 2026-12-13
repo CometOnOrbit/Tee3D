@@ -77,8 +77,9 @@ void Meters(App& app, float scale)
 }
 
 // Use the default skin and a single bold silhouette even at icon scale.
-void Portrait(Renderer& r, float x, float y, float d, const float color[4], bool out = false)
+void Portrait(Renderer& r, float x, float y, float d, const float color[4], bool out, bool spent)
 {
+    constexpr float black[] = {.09f,.08f,.11f,1};
     const float body = d * 1.56f;
     const float feet[] = {color[0] * .85f, color[1] * .79f, color[2] * .56f, 1};
     Icon(r, "tee_body_outline", x, y, body, body);
@@ -92,10 +93,10 @@ void Portrait(Renderer& r, float x, float y, float d, const float color[4], bool
     Icon(r, out ? "tee_eyes_pain" : "tee_eyes_normal",
          x + d * .135f, y - d * .06f, d, d * .5f);
     for(float dx : {-.295f,.295f})
-        Icon(r, "tee_feet_fill", x+dx*d, footY, shoe, shoe, feet);
+        Icon(r, "tee_feet_fill", x+dx*d, footY, shoe, shoe, spent ? black : feet);
 }
 
-void ScoreBadge(Renderer& r, int kills, float s)
+void ScoreBadge(Renderer& r, int kills, float s, bool spent)
 {
     constexpr float glass[] = {.045f, .09f, .15f, .6f};
     constexpr float ivory[] = {1,.94f,.8f,1};
@@ -104,7 +105,7 @@ void ScoreBadge(Renderer& r, int kills, float s)
     const float x = r.width - w - 17 * s;
     const float y = r.height - 63 * s;
     r.RoundRect(x, y, w, 46 * s, 14 * s, glass);
-    Portrait(r, x + 26 * s, y + 20 * s, 31 * s, sand);
+    Portrait(r, x + 26 * s, y + 20 * s, 31 * s, sand, false, spent);
     r.Label(x + 51 * s, y + 12 * s, 21 * s, "击杀", ivory, .8f*s);
     r.Label(x + 103 * s, y + 7 * s, 32 * s, score, white, 1.25f * s);
 }
@@ -130,7 +131,7 @@ void Standings(App& app, float s)
         const float size = 24 * s;
         r.Label(x + w - 23 * s - r.MeasureText(text, size), cy - size * .5f, size, text, color);
     };
-    Portrait(r, x + 40 * s, y + 34 * s, 34 * s, sand);
+    Portrait(r, x + 40 * s, y + 34 * s, 34 * s, sand, false, !app.doubleJump);
     r.Label(x + 74 * s, y + 22 * s, 24 * s, app.PeerName(app.network.Id()), ink);
     value(y + 36 * s, app.spectator ? "旁观" : std::to_string(app.kills)+" 击杀", ink);
     int visible=0;
@@ -139,7 +140,7 @@ void Standings(App& app, float s)
         const Bot& bot = app.bots[i];
         if(bot.kicked) continue;
         const float cy = y + (93 + 48 * float(visible++)) * s;
-        Portrait(r, x + 40 * s, cy - 1.5f * s, 29 * s, sand, !bot.alive);
+        Portrait(r, x + 40 * s, cy - 1.5f * s, 29 * s, sand, !bot.alive, !bot.doubleJump);
         r.Label(x + 74 * s, cy - 11 * s, 22 * s,
                 bot.peerId ? app.PeerName(bot.peerId) : app.TargetName(int(i)), ink);
         if(bot.spectator) value(cy,"旁观",waiting);
@@ -193,15 +194,16 @@ void App::DrawHUD()
     }
 
     const Bot *watch=spectator && following>=0 && following<int(bots.size()) ? &bots[following] : nullptr;
-    if(!spectator) ScoreBadge(r, kills, s);
+    if(!spectator) ScoreBadge(r, kills, s, !doubleJump);
     else if(!chat.open && !console.open) {
         constexpr float panel[]={.04f,.07f,.12f,.72f},gold[]={1,.84f,.48f,1};
-        std::string who="自由旁观";
+        std::string who="自由旁观  ·  可穿墙";
         if(watch) {
             who=watch->peerId ? PeerName(watch->peerId) : TargetName(following);
-            who+=!watch->alive ? "    等待重生" : followFirst ? "    第一人称" : "    第三人称";
+            who+=!watch->alive ? "    等待重生" : followFirst ? "    第一人称" :
+                 followOrbit==2 ? "    过肩视角" : followOrbit==3 ? "    正面视角" : "    第三人称";
         }
-        const std::string info=watch ? "左右键切人     F5 视角     滚轮调距     右键自由旁观" :
+        const std::string info=watch ? "左右键切人     F5 / F6 / F7 视角     滚轮调距     右键自由旁观" :
             "左键选人     左右键切人     WASD 移动     空格上升     Ctrl 下降";
         const float w=std::max(r.MeasureText(info,18*s),r.MeasureText(who,23*s))+48*s;
         r.RoundRect((width-w)*.5f,height-86*s,w,72*s,15*s,panel);
@@ -212,8 +214,11 @@ void App::DrawHUD()
     const float hit = std::clamp(hitConfirm / .15f, 0.f, 1.f);
     const float diameter = (38 + 9 * hit) * s;
     const float tint[] = {1, 1 - .18f * hit, 1 - .60f * hit, 1};
-    if(!spectator) Icon(r, sights[weapon].cursor, width * .5f, height * .5f, diameter, diameter, tint);
-    else if(watch && watch->alive) Icon(r,sights[watch->weapon].cursor,width*.5f,height*.5f,diameter,diameter,tint);
+    if(!spectator && frontView) {
+        constexpr auto label="正面视角  ·  F7 返回";
+        r.Label((width-r.MeasureText(label,19*s))*.5f,49*s,19*s,label,white,1.2f*s);
+    } else if(!spectator) Icon(r, sights[weapon].cursor, width * .5f, height * .5f, diameter, diameter, tint);
+    else if(watch && watch->alive && followOrbit!=3) Icon(r,sights[watch->weapon].cursor,width*.5f,height*.5f,diameter,diameter,tint);
     else if(!watch && !chat.open) {
         r.RoundRect(width*.5f-4*s,height*.5f-4*s,8*s,8*s,4*s,ink);
         r.RoundRect(width*.5f-2.5f*s,height*.5f-2.5f*s,5*s,5*s,2.5f*s,white);

@@ -20,7 +20,7 @@ struct Actor {
     float heading{}, phase{}, attackAge{100}, hurt{}, spawn{}, clock{};
     Weapon held{Hammer};
     int team{-1};
-    bool airborne{}, hooking{}, firstPerson{}, hammerFromLeft{};
+    bool airborne{}, hooking{}, firstPerson{}, hammerFromLeft{}, jumpSpent{};
 };
 
 inline Color Mix(Color a, Color b, float t)

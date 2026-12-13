@@ -10,9 +10,8 @@
 //        if(input.HandleMessage(hwnd, msg, wParam, lParam, inputResult))
 //            return inputResult;
 //      Unhandled messages should continue through the app's normal WndProc.
-//   3. SetGameplayCapture(true) explicitly when entering play. Pause on
-//      SuspendsPlay messages and check ReadyForFrame after pumping messages.
-//      Call ConsumeFrame() once per frame.
+//   3. SetGameplayCapture(true) when entering play. Focus loss only
+//      releases input, never opens a menu. Call ConsumeFrame once per frame.
 //   4. On shutdown call Shutdown().
 //
 // Raw mouse input and cursor centering are limited to focused gameplay.

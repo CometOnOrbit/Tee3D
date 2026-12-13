@@ -4,6 +4,7 @@
 #include "Arena.h"
 #include "InputFrame.h"
 #include "SoundEvents.h"
+#include "Tuning.h"
 
 namespace tee {
 
@@ -16,6 +17,7 @@ struct Simulation {
 
     InputFrame inputFrame{};
     Arena arena;
+    tuning::Rules rules;
     bool spectator{};
     V3 spectatorEye{};
     V3 player{}, velocity{};
@@ -24,6 +26,8 @@ struct Simulation {
     V3 aimDir{0, 0, -1}, camEye{}, camTarget{}, aimPoint{};
     float bodyOpacity{1};
     bool firstPerson{}, grounded{true}, doubleJump{true};
+    // Shoulder shifts the shared aim line; the reverse shot is local only.
+    bool shoulderView{}, frontView{};
 
     float health{10}, armor{}, fireCooldown{}, hurtFlash{}, respawn{};
     float attackAge{100}, hitConfirm{}, stride{};
@@ -41,6 +45,7 @@ struct Simulation {
     std::vector<Pickup> pickups;
     std::vector<Projectile> shots;
     std::vector<Beam> beams;
+    std::vector<Tracer> tracers;
     std::vector<Effect> effects;
     std::vector<SoundEvent> sounds;
     float time{}, messageTime{};
@@ -50,6 +55,9 @@ struct Simulation {
     void InitWorld(ArenaId id=ArenaId::Baseplate);
     void SpawnPlayer();
     void ChangeView(bool toFirstPerson, float distance);
+    int ViewMode() const { return firstPerson ? 1 : shoulderView ? 2 : frontView ? 3 : 0; }
+    void SetViewMode(int mode);
+    V3 CameraUp() const;
     void ReadControls();
     void Step(float dt);
     void PredictMovement(float dt);
@@ -85,6 +93,7 @@ private:
     void Sound(Cue cue,V3 point,float gain=1.f);
 
     float CameraRise() const;
+    void Reframe(int mode,float distance);
     Contact Trace(V3 origin, V3 dir, float limit) const;
     void MovePlayer(float dt);
     void MoveTargets(float dt);

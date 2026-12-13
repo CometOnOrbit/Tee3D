@@ -106,6 +106,66 @@ void Shock()
     CHECK(s.velocity.y>25 && std::isfinite(s.velocity.y));
 }
 
+void Scatter()
+{
+    for(bool instant:{true,false}) {
+        Simulation s;
+        s.InitWorld();
+        s.GrantAll();
+        s.rules.shotgunHitscan=instant ? 1.f : 0.f;
+        s.Select(Shotgun);
+        s.Fire();
+        CHECK(s.shots.size()==(instant ? 0 : 5));
+        CHECK(s.tracers.size()==(instant ? 5 : 0));
+        CHECK((s.bots[0].health<10)==instant);
+        s.UpdateProjectiles(.45f);
+        CHECK(s.tracers.empty() && s.bots[0].health<10);
+    }
+    Simulation s;
+    s.InitWorld();
+    s.arena.id=ArenaId::DM1;
+    s.arena.solids.push_back({{-2,0,-5},{2,6,-4}});
+    s.SyncCamera();
+    s.GrantAll();
+    s.Select(Shotgun);
+    s.Fire();
+    CHECK(s.bots[0].health==10);
+    for(const auto &line:s.tracers) CHECK(line.end.z>=-4.01f);
+}
+
+void Timing()
+{
+    for(int hz:{30,50,60,120,240}) {
+        Simulation s;
+        s.InitWorld();
+        s.bots.clear();
+        s.Select(Gun);
+        s.pitch=0; // Keep the whole burst in flight above the floor.
+        s.inputFrame.mouseDown[0]=true;
+        for(int i=0;i<hz;++i) s.Step(1.f/hz);
+        CHECK(s.ammo[Gun]==2 && s.shots.size()==8);
+        CHECK(std::abs(Len(s.shots[0].vel)-2200*tuning::UnitsPerPixel)<.001f);
+    }
+    Simulation s;
+    s.InitWorld();
+    s.Select(Gun);
+    s.rules.gunSpeed=1500;
+    s.rules.gunFireDelay=200;
+    s.Fire();
+    CHECK(std::abs(s.fireCooldown-.2f)<.0001f && std::abs(Len(s.shots[0].vel)-1500*tuning::UnitsPerPixel)<.001f);
+    s.InitWorld();
+    s.bots.clear();
+    s.GrantAll();
+    s.Select(Grenade);
+    s.firstPerson=true;
+    s.pitch=0;
+    s.SyncCamera();
+    s.Fire();
+    const V3 start=s.shots[0].pos;
+    s.UpdateProjectiles(.2f);
+    CHECK(s.shots.size()==1 && start.z-s.shots[0].pos.z>11.f && s.shots[0].pos.y<start.y);
+}
+
 void Gameplay(int fps,bool first)
 {
     Simulation s;
@@ -138,6 +198,8 @@ int main()
 {
     Laser();
     Shock();
+    Scatter();
+    Timing();
     for(int fps:{30,60,120,240})
         for(bool first:{false,true})
             Gameplay(fps,first);

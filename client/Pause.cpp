@@ -205,7 +205,7 @@ class PauseMenu {
 
     void Settings()
     {
-        Panel(67,374,"设置");
+        Panel(67,427,"设置");
         auto slider=[&](Menu::Slider id, float y, std::string_view name, float &value,
                         float minimum,float maximum,float step) {
             Text({34,y,250,42},name,23,white,0);
@@ -261,7 +261,15 @@ class PauseMenu {
             app.r.SetFov(56);
             if(app.spectator) app.cameraDistance=6.75f;
             else app.ChangeView(app.firstPerson,6.75f);
+            app.SetViewMode(0);
             app.UpdateCamera();
+        }
+        constexpr const char *views[]={"第三人称","第一人称  F5","过肩视角  F6","正面视角  F7"};
+        for(int mode=0;mode<4;++mode) {
+            if(Button({34+260.f*mode,428,248,42},views[mode],app.ViewMode()==mode,!app.spectator)) {
+                app.SetViewMode(mode);
+                app.UpdateCamera();
+            }
         }
     }
 

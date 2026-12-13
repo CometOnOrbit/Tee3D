@@ -7,7 +7,7 @@ struct MoveSample {
     uint32_t sequence;
     int buttons;
     float yaw,pitch,distance;
-    bool first;
+    bool first,shoulder{};
 };
 
 // Commands in flight are replayed once per new authoritative state. Between

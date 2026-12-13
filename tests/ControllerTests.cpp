@@ -37,6 +37,7 @@ State Read(Controller &c,int id)
     wire::Reader reader{std::string_view(data).substr(end+1)};
     wire::Transfer(reader,state.game);
     if(!reader.data.empty()) wire::PredictionState(reader,state.game,state.ack);
+    if(!reader.data.empty()) wire::SocialState(reader,state.game);
     CHECK(reader.data.empty());
     return state;
 }
@@ -73,7 +74,7 @@ void Privileges()
     int calls=0;
     Controller c([&](std::string_view p){ ++calls; return Verify(p); });
     CHECK(c.Join()==1 && c.Join()==2);
-    for(auto line:{"give all","kick 2","force_vote yes","map baseplate","reset","respawn"}) {
+    for(auto line:{"give all","kick 2","force_vote yes","map baseplate","reset","respawn","mute_chat 2","unmute_chat 2","tune gravity 0","tune_reset"}) {
         c.Command(1,line);
         CHECK(Read(c,1).notice.starts_with("Admin only."));
     }
@@ -186,6 +187,124 @@ void ChatBroadcast()
     CHECK(frame.find('\n')<300 && frame.find("chat 1 "+std::string(240,'4'))!=frame.npos);
 }
 
+void Social()
+{
+    Controller c(Verify);
+    CHECK(c.Join()==1 && c.Join()==2);
+    c.Command(1,"i social1");
+    c.Command(1,"name 41");
+    CHECK(Read(c,1).notice=="system 「A」 #1 加入了游戏");
+    c.Command(2,"i social1");
+    c.Command(2,"name "+playertext::Encode("小明"));
+    for(int id:{1,2}) CHECK(Read(c,id).notice=="system 「小明」 #2 加入了游戏");
+    c.Command(2,"name 42");
+    for(int id:{1,2}) CHECK(Read(c,id).notice=="names 1:41 2:42");
+    c.Command(1,"rcon_auth unit-test");
+    CHECK(Read(c,1).notice=="RCON authenticated.");
+    for(auto bad:{"mute_chat 1","mute_chat 9","mute_chat 2 0","mute_chat 2 3601","unmute_chat 2 1"}) {
+        c.Command(1,bad);
+        CHECK(Read(c,1).notice.starts_with("Use mute_chat"));
+    }
+    c.Command(1,"mute_chat 2 1");
+    for(int id:{1,2}) CHECK(Read(c,id).notice=="system 「B」 #2 被禁言 1 秒");
+    c.Command(2,"chat 41");
+    CHECK(Read(c,2).notice=="system 你已被禁言，还剩 1 秒");
+    Advance(c,49);
+    CHECK(Read(c,1).notice.empty());
+    c.Tick();
+    for(int id:{1,2}) CHECK(Read(c,id).notice=="system 「B」 #2 已解除禁言");
+    c.Command(2,"chat 41");
+    for(int id:{1,2}) CHECK(Read(c,id).notice=="chat 2 41");
+    c.Command(1,"mute_chat 2");
+    c.Command(1,"unmute_chat 2");
+    for(int id:{1,2}) {
+        CHECK(Read(c,id).notice.ends_with("被禁言 60 秒"));
+        CHECK(Read(c,id).notice.ends_with("已解除禁言"));
+    }
+    c.Command(1,"mute_chat 2");
+    CHECK(Read(c,1).notice.ends_with("被禁言 60 秒"));
+    c.Leave(2);
+    CHECK(Read(c,1).notice=="system 「B」 #2 退出了游戏");
+    CHECK(c.Join()==2);
+    c.Command(2,"i social1");
+    c.Command(2,"name 43");
+    CHECK(Read(c,1).notice=="system 「C」 #2 加入了游戏");
+    c.Command(2,"chat 41");
+    CHECK(Read(c,1).notice=="chat 2 41");
+    c.Command(1,"propose 1 -2");
+    c.Command(1,"force_vote yes");
+    CHECK(c.SendKickReason(2));
+    c.Leave(2);
+    CHECK(Read(c,1).notice=="system 「C」 #2 被踢出了房间");
+    CHECK(Read(c,1).notice=="Vote passed.");
+    CHECK(Read(c,1).notice=="names 1:41");
+}
+
+void RemoteJumps()
+{
+    Controller c(Verify);
+    CHECK(c.Join()==1 && c.Join()==2 && c.Join()==3);
+    c.Command(1,"i social1");
+    c.Command(1,"i 0 0 0 -1 0 0 6.75 1");
+    c.Command(3,"i 0 0 0 -1 0 0 6.75 1");
+    c.Command(2,"i 64 0 0 -1 0 0 6.75 1");
+    c.Tick();
+    CHECK(!Read(c,2).game.grounded && Read(c,1).game.bots.at(5).doubleJump);
+    c.Command(2,"i 64 0 0 -1 0 0 6.75 2");
+    c.Tick();
+    CHECK(!Read(c,2).game.doubleJump && !Read(c,1).game.bots.at(5).doubleJump);
+    CHECK(Read(c,3).game.bots.at(5).doubleJump); // Legacy viewer: no extra trailer.
+    Advance(c,90);
+    CHECK(Read(c,2).game.grounded && Read(c,1).game.bots.at(5).doubleJump);
+}
+
+void RoomTuning()
+{
+    Controller c(Verify);
+    CHECK(c.Join()==1 && c.Join()==2);
+    for(int id:{1,2}) {
+        c.Command(id,"i social1");
+        c.Command(id,"i 0 0 0 -1 0 0 6.75 1");
+    }
+    c.Tick();
+    c.Command(1,"rcon_auth unit-test");
+    CHECK(Read(c,1).notice=="RCON authenticated.");
+    for(auto bad:{"tune gravity nan","tune gravity -1","tune hook_length 9e99","tune player_hooking 0.2",
+                  "tune not_a_rule 1","tune gravity","tune_reset 0"}) {
+        c.Command(1,bad);
+        CHECK(!Read(c,1).notice.empty());
+        CHECK(Read(c,2).game.rules==tuning::Rules{});
+    }
+    c.Command(1,"tune gravity 0");
+    c.Command(1,"tune ground_jump_impulse 8");
+    c.Command(1,"tune shotgun_hitscan 0");
+    c.Command(1,"i 2048 0 0 -1 0 0 6.75 2");
+    c.Command(2,"i 64 0 0 -1 0 0 6.75 2");
+    c.Tick();
+    const auto peer=Read(c,2).game;
+    CHECK(peer.bots.at(4).typing && peer.rules.gravity==0 && peer.rules.shotgunHitscan==0);
+    CHECK(std::abs(peer.velocity.y-8*tuning::SpeedUnit)<.001f);
+    c.Command(1,"map baseplate");
+    c.Tick();
+    CHECK(!Read(c,2).game.bots.at(4).typing && Read(c,2).game.rules==peer.rules);
+    c.Command(1,"tune_reset");
+    CHECK(Read(c,2).game.rules==tuning::Rules{});
+    c.Command(1,"give all");
+    c.Command(1,"i 512 3 0 -1 0 0 6.75 3");
+    c.Tick();
+    CHECK(Read(c,2).game.tracers.size()==5);
+    Advance(c,7);
+    CHECK(Read(c,2).game.tracers.empty());
+    c.Command(1,"tune gravity 0.2");
+    c.Leave(1);
+    c.Leave(2);
+    CHECK(c.Join()==1);
+    c.Command(1,"i social1");
+    c.Command(1,"i 0 0 0 -1 0 0 6.75 1");
+    c.Tick();
+    CHECK(Read(c,1).game.rules==tuning::Rules{});
+}
+
 void DeltaFrames()
 {
     wire::SnapshotDelta encoder,decoder;
@@ -255,7 +374,7 @@ void ControlsAndLimits()
     c.Command(1,"i 0 0 1 -1 1.25 -0.2 6.75");
     c.Command(1,"i 0 5 1 -1 nan 0 6.75");
     c.Command(1,"i 0 5 1 -1 4 0 6.75");
-    c.Command(1,"i 2048 5 1 -1 0 0 6.75");
+    c.Command(1,"i 4096 5 1 -1 0 0 6.75");
     c.Tick();
     const auto s=Read(c,1);
     CHECK(s.game.yaw==1.25f && s.game.weapon==Gun && s.game.ammo[Gun]==9);
@@ -284,6 +403,9 @@ int main()
     Names();
     Ballots();
     ChatBroadcast();
+    Social();
+    RemoteJumps();
+    RoomTuning();
     PredictionAck();
     DeltaFrames();
     ControlsAndLimits();

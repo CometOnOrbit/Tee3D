@@ -78,4 +78,54 @@ template<class IO> void PredictionState(IO &io,Simulation &s,uint32_t &sequence)
     io.Value(hook.direction.x); io.Value(hook.direction.y); io.Value(hook.direction.z);
     io.Value(hook.travel); io.Value(hook.cable); io.Value(hook.attachedTime);
 }
+
+// Optional social1 trailer after PredictionState. Index by snapshot slot,
+// including the four bots, so a departing player never shifts the bits.
+template<class IO> void SocialState(IO &io,Simulation &s)
+{
+    uint16_t spent=0,typing=0;
+    if constexpr(std::is_same_v<IO,Writer>) {
+        for(size_t i=0;i<s.bots.size();++i) {
+            if(!s.bots[i].doubleJump) spent|=uint16_t(1u<<i);
+            if(s.bots[i].typing) typing|=uint16_t(1u<<i);
+        }
+    }
+    io.Value(spent);
+    io.Value(typing);
+    if constexpr(std::is_same_v<IO,Reader>) {
+        if((spent|typing)>>s.bots.size()) throw Reader::Invalid{};
+        for(size_t i=0;i<s.bots.size();++i) {
+            s.bots[i].doubleJump=(spent&(1u<<i))==0;
+            s.bots[i].typing=(typing&(1u<<i))!=0;
+        }
+    }
+    // A snapshot is independently usable after packet loss. Only non-default
+    // values take space, and every receiver reconstructs the same rule set.
+    constexpr auto count=std::size(tuning::Parameters);
+    static_assert(count<32);
+    uint32_t changes=0;
+    if constexpr(std::is_same_v<IO,Writer>) {
+        for(size_t i=0;i<count;++i) {
+            const auto field=tuning::Parameters[i].field;
+            if(s.rules.*field!=tuning::Rules{}.*field) changes|=1u<<i;
+        }
+    } else s.rules={};
+    io.Value(changes);
+    if(changes>>count) throw Reader::Invalid{};
+    for(size_t i=0;i<count;++i) if(changes&(1u<<i)) {
+        const auto &param=tuning::Parameters[i];
+        auto &value=s.rules.*param.field;
+        io.Value(value);
+        if(!param.Valid(value)) throw Reader::Invalid{};
+    }
+    uint16_t lines=uint16_t(s.tracers.size());
+    io.Value(lines);
+    if(lines>80) throw Reader::Invalid{};
+    s.tracers.resize(lines);
+    for(auto &line:s.tracers) {
+        io.Value(line.start.x); io.Value(line.start.y); io.Value(line.start.z);
+        io.Value(line.end.x); io.Value(line.end.y); io.Value(line.end.z);
+        io.Value(line.age);
+    }
+}
 } // namespace tee::wire

@@ -34,6 +34,8 @@ struct App : Simulation {
     void DrawNameplates();
     int following{-1};
     bool followFirst{};
+    int followOrbit{};
+    float PeerOpacity(const Bot &bot) const;
     void WatchInput();
     bool FollowCamera();
     bool localAdmin{};
@@ -41,7 +43,7 @@ struct App : Simulation {
     void PlaySounds();
     std::unique_ptr<Simulation> offline;
     void ConnectRoom();
-    void DisconnectRoom();
+    void DisconnectRoom(std::string_view reason="你已退出房间");
     void AdminCommand(std::string_view command,std::string_view arg);
     void StartVote(Proposal type,int target);
     void CastVote(bool yes);

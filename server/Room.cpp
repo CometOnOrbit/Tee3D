@@ -44,6 +44,8 @@ Bot Avatar(const Room::Seat &seat,int peer,bool local)
     b.weapon=Weapon(s.weapon);
     b.health=s.health;
     b.armor=s.armor;
+    b.doubleJump=s.doubleJump;
+    b.typing=seat.typing;
     b.hitFlash=s.hurtFlash;
     b.spawnFlash=seat.spawnFlash;
     b.attackAge=s.attackAge;
@@ -67,11 +69,19 @@ bool Room::Present(int id) const
     return id>=1 && id<=MaxUsers && seats[id].joined;
 }
 
+void Room::SetRules(const tuning::Rules &rules)
+{
+    world.rules=rules;
+    for(auto &seat:seats) if(seat.joined) seat.game.rules=rules;
+}
+
 void Room::Load(ArenaId id,bool reset)
 {
     map=id;
     const auto previous=std::move(world.bots);
+    const auto rules=world.rules;
     world.InitWorld(id);
+    world.rules=rules;
     if(!reset) {
         for(size_t i=0;i<std::min(previous.size(),world.bots.size());++i) {
             Bot &b=world.bots[i];
@@ -251,6 +261,7 @@ Simulation Room::Snapshot(int id) const
         const Simulation &s=seats[peer].game;
         result.shots.insert(result.shots.end(),s.shots.begin(),s.shots.end());
         result.beams.insert(result.beams.end(),s.beams.begin(),s.beams.end());
+        result.tracers.insert(result.tracers.end(),s.tracers.begin(),s.tracers.end());
         result.effects.insert(result.effects.end(),s.effects.begin(),s.effects.end());
         result.sounds.insert(result.sounds.end(),s.sounds.begin(),s.sounds.end());
     }
