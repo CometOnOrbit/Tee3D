@@ -62,6 +62,7 @@ private:
     float CameraRise() const;
     Contact Trace(V3 origin, V3 dir, float limit) const;
     void MovePlayer(float dt);
+    void MoveTargets(float dt);
     void ResolveBodies(float previousY);
     void UpdateHook(float dt);
     void UpdatePickups(float dt);

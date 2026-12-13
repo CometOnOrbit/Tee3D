@@ -7,7 +7,9 @@ constexpr float TargetDepth = 10;
 
 Bot Target(float x, float z, int team, Weapon weapon, float facingZ)
 {
-    return {{x, 0, z}, std::atan2(-x, z - facingZ), team, weapon};
+    Bot target{{x, 0, z}, std::atan2(-x, z - facingZ), team, weapon};
+    target.spawn = target.pos;
+    return target;
 }
 
 void Countdown(float& value, float dt)
@@ -97,81 +99,13 @@ void Simulation::UpdateBots(float dt)
         if(!bot.respawn)
         {
             bot.alive = true;
+            bot.pos = bot.spawn;
+            bot.velocity = {};
             bot.health = 10;
             bot.spawnFlash = .4f;
             effects.push_back({EffectKind::Spawn, bot.pos + BodyOffset, 0, bot.color});
         }
     }
-}
-
-void Simulation::ResolveBodies(float previousY)
-{
-    constexpr float diameter = BodyRadius * 2;
-    grounded = player.y <= 0;
-    if(grounded)
-        player.y = 0;
-    for(const Bot& bot : bots)
-    {
-        if(!bot.alive)
-            continue;
-        const V3 offset{player.x - bot.pos.x, 0, player.z - bot.pos.z};
-        const float distance = Len(offset);
-        const float top = bot.pos.y + diameter;
-        if(distance >= diameter || player.y >= top)
-            continue;
-        if(previousY >= top && distance < BodyRadius)
-        {
-            player.y = top;
-            grounded = true;
-            continue;
-        }
-        const float height = player.y - bot.pos.y;
-        const float clearance = std::sqrt(std::max(0.f, diameter * diameter - height * height));
-        if(distance >= clearance)
-            continue;
-        const V3 normal = distance > .001f ? offset / distance : Right();
-        player += normal * (clearance - distance);
-        velocity += normal * std::max(0.f, -Dot(velocity, normal));
-    }
-    if(grounded)
-    {
-        velocity.y = 0;
-        doubleJump = true;
-    }
-    constexpr float limit = PlateHalfSize - 2;
-    player.x = std::clamp(player.x, -limit, limit);
-    player.z = std::clamp(player.z, -limit, limit);
-}
-
-void Simulation::MovePlayer(float dt)
-{
-    if(inputFrame.keysPressed[VK_SPACE] && (grounded || doubleJump))
-    {
-        velocity.y = grounded ? 9.f : 8.5f;
-        doubleJump = grounded;
-        grounded = false;
-    }
-
-    const auto& key = inputFrame.keysDown;
-    const V3 ahead{std::sin(yaw), 0, -std::cos(yaw)};
-    const V3 wish = Normalize(ahead * float(key['W'] - key['S']) + Right() * float(key['D'] - key['A']));
-    const V3 before = player;
-    const int steps = std::max(1, int(std::ceil(dt * 100)));
-    const float step = dt / steps;
-    for(int i = 0; i < steps; ++i)
-    {
-        const float response = grounded ? 12.f : (LenSq(wish) > 0 ? 4.5f : 1.4f);
-        const float blend = 1 - std::exp(-response * step);
-        velocity.x += (wish.x * PLAYER_SPEED - velocity.x) * blend;
-        velocity.z += (wish.z * PLAYER_SPEED - velocity.z) * blend;
-        UpdateHook(step);
-        const float previousY = player.y;
-        velocity.y -= 23.5f * step;
-        player += velocity * step;
-        ResolveBodies(previousY);
-    }
-    if(grounded)
-        stride = std::fmod(stride + std::hypot(player.x - before.x, player.z - before.z) * 2.4f, 2 * PI);
 }
 
 void Simulation::UpdatePickups(float dt)
@@ -225,6 +159,8 @@ void Simulation::Step(float dt)
             SyncCamera();
         MovePlayer(dt);
     }
+    else
+        MoveTargets(dt);
     UpdatePickups(dt);
     // A moving player's rendered pose and input ray must use the same frame.
     SyncCamera();

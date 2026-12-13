@@ -13,6 +13,8 @@ endif()
 add_library(tee_simulation STATIC
     src/Camera.cpp
     src/Hook.cpp
+    src/TargetPhysics.cpp
+    src/Movement.cpp
     src/Simulation.cpp
     src/SimulationCombat.cpp
 )

@@ -1,10 +1,11 @@
 #include "Simulation.h"
+#include "Tuning.h"
 
 namespace tee {
 
 void Simulation::UpdateHook(float dt)
 {
-    constexpr float reach = 24.f, outwardSpeed = 63.f, returnSpeed = 89.f;
+    constexpr float reach = tuning::HookReach, outwardSpeed = tuning::HookSpeed, returnSpeed = 112.f;
     using Stage = HookLine::Stage;
     const bool held = inputFrame.mouseDown[1];
     const V3 center = player+BodyOffset;
@@ -46,16 +47,44 @@ void Simulation::UpdateHook(float dt)
         return;
     }
 
+    if(hook.anchor>=0) {
+        Bot &target=bots[hook.anchor];
+        const V3 toPlayer=player-target.pos;
+        const float distance=Len(toPlayer);
+        if(!target.alive || distance>reach+6) {
+            hook.Release();
+            return;
+        }
+        const V3 direction=Normalize(toPlayer);
+        hook.point=target.pos+BodyOffset+direction*BodyRadius;
+        // Take up slack firmly at range and brake before contacting the
+        // player. Running sideways with the button down drags the target.
+        const float closing=std::max(0.f,distance-1.96f);
+        const float pull=tuning::PullAccel*(distance/reach);
+        const float desired=std::min(tuning::PullSpeed,closing*8.f);
+        const float current=Dot(target.velocity,direction);
+        const float impulse=std::clamp(desired-current,-tuning::PullAccel*dt,1.5f*pull*dt);
+        const V3 lateral=target.velocity-direction*current;
+        target.velocity+=direction*impulse-lateral*(1-std::exp(-9.f*dt));
+        if(closing>0)
+            velocity+=-direction*(pull*.25f*dt);
+        return;
+    }
+
     const V3 offset = hook.point-center;
     const float distance = Len(offset);
-    if(distance>reach+6 || (hook.anchor>=0 && !bots[hook.anchor].alive)) {
+    if(distance>reach+6) {
         hook.Release();
         return;
     }
-    // Only the local character is pulled. A dummy never moves.
-    hook.cable = std::max(1.35f,hook.cable-16*dt);
-    if(distance > hook.cable)
-        velocity += Normalize(offset)*(48*dt);
+    // A patch of ground, unlike a character, is immovable.
+    hook.cable = std::max(1.35f,hook.cable-tuning::PullSpeed*dt);
+    if(distance > hook.cable) {
+        V3 pull = Normalize(offset)*(tuning::PullAccel*dt);
+        if(pull.y<0) pull.y*=.30f;
+        V3 result=velocity+pull;
+        if(Len(result)<tuning::PullSpeed || LenSq(result)<LenSq(velocity)) velocity=result;
+    }
 }
 
 } // namespace tee

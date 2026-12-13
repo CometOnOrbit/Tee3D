@@ -1,4 +1,5 @@
 #include "../src/Simulation.h"
+#include "../src/Tuning.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -156,6 +157,7 @@ void HookStages()
     for(int i=0;i<24;++i) s.Step(Tick);
     CHECK(s.hook.Attached() && s.hook.anchor == 0);
     CHECK(s.player.z < 0);
+    CHECK(s.bots[0].pos.z > s.bots[0].spawn.z+1.0f);
     CHECK(std::abs(Len(s.hook.point-s.bots[0].pos-s.BodyOffset)-s.BodyRadius)<.001f);
     const V3 anchored = s.hook.point;
     s.inputFrame = {};
@@ -163,6 +165,14 @@ void HookStages()
     CHECK(s.hook.stage == Stage::Returning && s.hook.point.z>anchored.z);
     for(int i=0;i<40;++i) s.Step(Tick);
     CHECK(!s.hook.Visible());
+    const V3 rest=s.bots[0].pos;
+    for(int i=0;i<240;++i) s.Step(Tick);
+    CHECK(Len(s.bots[0].pos-rest)<.001f);
+    CHECK(Len(s.bots[0].pos-s.bots[0].spawn)>1.f);
+    s.bots[0].alive=false;
+    s.bots[0].respawn=3;
+    for(int i=0;i<360;++i) s.Step(Tick);
+    CHECK(s.bots[0].alive && LenSq(s.bots[0].pos-s.bots[0].spawn)==0);
 
     s.InitWorld();
     s.pitch = .17f;
@@ -176,6 +186,35 @@ void HookStages()
     s.inputFrame.mouseDown[1] = true;
     for(int i=0;i<12;++i) s.Step(Tick);
     CHECK(s.hook.Attached() && s.hook.anchor<0 && std::abs(s.hook.point.y)<.001f);
+}
+
+void MovementResponse()
+{
+    for(int fps : {30,60,120,240}) {
+        Simulation s;
+        s.InitWorld();
+        s.bots.clear();
+        s.pickups.clear();
+        const float dt=1.f/fps;
+        s.inputFrame.keysDown['D']=true;
+        for(int i=0;i<fps/2;++i) s.Step(dt);
+        CHECK(std::abs(s.velocity.x-tuning::GroundSpeed)<.001f);
+        CHECK(std::abs(s.player.x-9.48f)<.10f);
+        s.inputFrame={};
+        s.Step(.02f);
+        CHECK(std::abs(s.velocity.x-tuning::GroundSpeed*.5f)<.001f);
+        s.inputFrame.keysPressed[VK_SPACE]=true;
+        s.Step(dt);
+        CHECK(s.velocity.x>tuning::AirSpeed*.9f);
+        s.inputFrame={};
+        float top=s.player.y;
+        for(int i=0;i<fps*2;++i) {
+            s.Step(dt);
+            top=std::max(top,s.player.y);
+        }
+        CHECK(top>7.1f && top<7.42f && s.grounded);
+        std::printf("%d Hz: jump %.3f, stop %.3f\n",fps,top,s.player.x);
+    }
 }
 
 void CloseRangeAndPickups()
@@ -232,6 +271,7 @@ int main()
     StaticTargetsAndFeedback();
     OrbitAndParallax();
     HookStages();
+    MovementResponse();
     CloseRangeAndPickups();
     std::puts("Simulation checks passed");
 }

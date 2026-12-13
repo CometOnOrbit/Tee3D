@@ -22,7 +22,6 @@
 #pragma comment(lib, "d3dcompiler.lib")
 namespace tee {
 constexpr float PI = 3.1415926535f;
-constexpr float PLAYER_SPEED = 8.5f;
 struct V3 {
     float x{}, y{}, z{};
     V3 operator+(V3 b) const { return {x+b.x, y+b.y, z+b.z}; }

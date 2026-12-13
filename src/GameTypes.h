@@ -24,8 +24,8 @@ struct HookLine {
     }
 };
 
-// Targets have no controller or velocity. Their pose is also their spawn
-// pose; only the timers and life state change when they are hit.
+// Targets have no input, AI, or home-seeking behaviour. Their position
+// changes only in response to outside forces, never of their own accord.
 struct Bot {
     V3 pos{};
     float yaw{};
@@ -33,6 +33,7 @@ struct Bot {
     Weapon weapon{Gun};
     float health{10}, respawn{}, hitFlash{}, spawnFlash{};
     bool alive{true};
+    V3 spawn{}, velocity{};
 };
 
 struct Projectile {

@@ -16,6 +16,8 @@ void App::DrawScene(bool hud)
         if(!bot.alive) continue;
         Actor target{};
         target.at = bot.pos;
+        target.velocity = bot.velocity;
+        target.airborne = bot.pos.y>.02f;
         target.heading = bot.yaw;
         target.look = {std::sin(bot.yaw),0,-std::cos(bot.yaw)};
         target.team = bot.color;

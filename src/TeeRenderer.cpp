@@ -1,11 +1,12 @@
 #include "Art.h"
+#include "Tuning.h"
 
 namespace tee::art {
 namespace {
 
 void Foot(Renderer &r, const Actor &actor, V3 side, V3 front, float sign, Color color)
 {
-    const float speed = std::min(1.f,std::hypot(actor.velocity.x,actor.velocity.z)/PLAYER_SPEED);
+    const float speed = std::min(1.f,std::hypot(actor.velocity.x,actor.velocity.z)/tuning::GroundSpeed);
     const float swing = sign*std::sin(actor.phase)*speed;
     const float lift = std::max(0.f,sign*std::cos(actor.phase))*speed;
     const V3 travel = Normalize(V3{actor.velocity.x,0,actor.velocity.z});
@@ -53,7 +54,7 @@ void DrawActor(Renderer &r, const Actor &actor)
         return;
     }
 
-    const float speed = std::min(1.f,std::hypot(actor.velocity.x,actor.velocity.z)/PLAYER_SPEED);
+    const float speed = std::min(1.f,std::hypot(actor.velocity.x,actor.velocity.z)/tuning::GroundSpeed);
     const float gait = actor.airborne ? 0.f : speed*.065f*std::abs(std::cos(actor.phase));
     const float returnBounce = .15f*actor.spawn*std::sin((1-actor.spawn)*PI*2);
     const V3 body = actor.at+Simulation::BodyOffset+Up*(gait-returnBounce);
