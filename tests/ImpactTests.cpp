@@ -21,16 +21,21 @@ void Laser()
 {
     Simulation s;
     s.InitWorld();
+    s.GrantAll();
     s.Select(Rifle);
     s.Fire();
-    CHECK(s.bots[0].health==6 && s.beams.size()==1 && !s.beams[0].reflects);
+    CHECK(s.bots[0].health==5 && s.beams.size()==1 && !s.beams[0].reflects);
     s.Step(.16f);
-    CHECK(s.beams.size()==1 && s.bots[0].health==6);
+    CHECK(s.beams.size()==1 && s.bots[0].health==5);
+    s.fireCooldown=0;
+    s.Fire();
+    CHECK(!s.bots[0].alive && s.kills==1);
     for(bool first:{false,true}) {
         s.InitWorld();
         s.firstPerson=first;
         s.bots.clear();
         s.pickups.clear();
+        s.GrantAll();
         s.Select(Rifle);
         s.pitch=-.32f;
         s.SyncCamera();
@@ -58,15 +63,16 @@ void Laser()
         s.bots.push_back(Target(in.b+b*(Simulation::BodyOffset.y/b.y)-Simulation::BodyOffset));
         CHECK(s.bots[0].health==10);
         s.Step(.06f);
-        CHECK(s.bots[0].health==6 && s.beams.size()==2);
+        CHECK(s.bots[0].health==5 && s.beams.size()==2);
         CHECK(std::abs(Len(s.beams[1].b-s.bots[0].pos-s.BodyOffset)-s.BodyRadius)<.001f);
         s.Step(.5f);
-        CHECK(s.beams.empty() && s.bots[0].health==6);
+        CHECK(s.beams.empty() && s.bots[0].health==5);
     }
     // A miss beyond the edge of the plate must not bounce off empty space.
     s.InitWorld();
     s.player.z=-197;
     s.pitch=-.12f;
+    s.GrantAll();
     s.Select(Rifle);
     s.SyncCamera();
     s.Fire();
@@ -107,6 +113,7 @@ void Gameplay(int fps,bool first)
     s.firstPerson=first;
     s.pitch=-1.36f;
     s.SyncCamera();
+    s.GrantAll();
     s.Select(Grenade);
     s.Fire();
     const float dt=1.f/fps;
@@ -118,6 +125,7 @@ void Gameplay(int fps,bool first)
     std::printf("%d Hz %s: blast jump %.2f, hp %.1f\n",fps,first?"FP":"TP",peak,s.health);
     CHECK(s.health<10 && peak>1.f && s.shots.empty());
     s.InitWorld();
+    s.GrantAll();
     s.Select(Grenade);
     s.Fire();
     for(int j=0;j<fps/3;++j) s.Step(dt);

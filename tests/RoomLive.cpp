@@ -12,6 +12,8 @@ int main(int argc,char**argv)
     App a,b;
     a.InitWorld();
     b.InitWorld();
+    a.profile.name="测试 A";
+    b.profile.name="测试 B";
     a.ConnectRoom();
     auto spin=[&](auto condition,int n=550){
         for(int i=0;i<n;++i) {
@@ -28,11 +30,17 @@ int main(int argc,char**argv)
     b.ConnectRoom();
     if(!spin([&]{return b.network.Connected() && a.bots.at(3+b.network.Id()).alive;},1200)) return 2;
     const int id=a.network.Id(),peer=b.network.Id();
+    if(!spin([&]{return a.network.Ack() && b.network.Ack() &&
+        a.PeerName(peer)==b.profile.name && b.PeerName(id)==a.profile.name;})) return 18;
+    if(a.Owns(Grenade) || b.Owns(Rifle)) return 19;
+    std::puts("Names, prediction acknowledgements and spawn inventory passed.");
     int occupied=1;
     for(const auto &bot:a.bots) if(bot.peerId && !bot.kicked) ++occupied;
     std::printf("TLS: room #%d + #%d, total %d; map %s; TCP RTT %d ms\n",id,peer,occupied,ArenaName(a.arena.id),a.network.Ping());
     const auto start=a.player;
     a.inputFrame.keysDown['D']=true;
+    a.UpdateInput(.01f);
+    if(Len(a.player-start)<.00001f) return 20;
     if(!spin([&]{return Len(b.bots.at(3+id).pos-start)>.7f && Len(a.player-start)>.7f;})) return 3;
     a.inputFrame={};
     if(full && occupied==2) {
@@ -74,7 +82,7 @@ int main(int argc,char**argv)
         a.inputFrame.keysPressed[VK_RETURN]=true;
         a.UpdateInput(.01f);
         a.SetConsole(false);
-        if(!spin([&]{return a.armor==10;})) return 6;
+        if(!spin([&]{return a.armor==10 && a.Owns(Grenade);} )) return 6;
         a.StartVote(Proposal::Map,0);
         if(!spin([&]{return a.vote.active && b.vote.active && a.vote.total==2;})) return 7;
         b.CastVote(true);

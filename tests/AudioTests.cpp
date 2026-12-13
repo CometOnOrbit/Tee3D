@@ -88,6 +88,7 @@ void CheckEvents()
     tick(150);
     for(int w=Hammer;w<WeaponCount;++w) {
         s.InitWorld();
+        s.GrantAll();
         if(w==Hammer) s.bots.front().pos={0,0,-2.2f};
         s.inputFrame.keysPressed['1'+w]=true;
         s.inputFrame.mousePressed[0]=true;
@@ -96,6 +97,7 @@ void CheckEvents()
         tick(48);
     }
     s.InitWorld();
+    s.GrantAll();
     s.Select(Rifle);
     s.pitch=-.44f;
     s.inputFrame.mousePressed[0]=true;
@@ -109,6 +111,7 @@ void CheckEvents()
     tick();
     CHECK(s.sounds.empty());
     s.InitWorld();
+    s.GrantAll();
     s.Select(Rifle);
     s.inputFrame.mouseDown[0]=true;
     tick(180);

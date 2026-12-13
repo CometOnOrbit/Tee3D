@@ -22,7 +22,6 @@ struct Simulation {
     float yaw{}, pitch{}, cameraDistance{6.75f};
     float sensitivity{.0032f};
     V3 aimDir{0, 0, -1}, camEye{}, camTarget{}, aimPoint{};
-    V3 renderOffset{};
     float bodyOpacity{1};
     bool firstPerson{}, grounded{true}, doubleJump{true};
 
@@ -30,7 +29,12 @@ struct Simulation {
     float attackAge{100}, hitConfirm{}, stride{};
     bool hammerFromLeft{};
     int kills{}, weapon{Hammer};
-    std::array<int, WeaponCount> ammo{-1, 10, 5, 5, 5};
+    // -1 is unlimited; an empty owned slot (0) is not a missing slot.
+    static constexpr int Missing=-2;
+    static constexpr std::array<int,WeaponCount> SpawnAmmo{-1,10,Missing,Missing,Missing};
+    std::array<int, WeaponCount> ammo=SpawnAmmo;
+    bool Owns(int w) const { return w>=0 && w<WeaponCount && ammo[w]!=Missing; }
+    void GrantAll() { ammo={-1,10,10,10,10}; }
     HookLine hook;
 
     std::vector<Bot> bots;
@@ -48,6 +52,8 @@ struct Simulation {
     void ChangeView(bool toFirstPerson, float distance);
     void ReadControls();
     void Step(float dt);
+    void PredictMovement(float dt);
+    void MoveSpectator(float dt);
     void SyncCamera();
     V3 Forward() const;
     V3 Right() const;

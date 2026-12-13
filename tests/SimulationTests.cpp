@@ -82,6 +82,7 @@ void StaticTargetsAndFeedback()
     for(int i = 0; i < 30; ++i)
         s.Step(Tick);
     CHECK(s.ammo[Gun] == 10 && s.hitConfirm == 0);
+    s.GrantAll();
     s.Select(Rifle);
     s.inputFrame.mouseDown[0] = true;
     for(int i = 0; i < 300 && s.bots[0].alive; ++i)
@@ -136,9 +137,10 @@ void OrbitAndParallax()
         CHECK(Dot(prop, s.aimDir) > 1.f);
         Tap(s, VK_F5);
         CHECK(Len(s.aimPoint - center) < .001f);
+        s.GrantAll();
         s.Select(Rifle);
         s.Fire();
-        CHECK(s.bots[0].health == 6);
+        CHECK(s.bots[0].health == 5);
     }
 }
 
@@ -156,7 +158,12 @@ void KeepCharacterOnScreen()
                 s.SyncCamera();
                 CHECK(s.camEye.y>=.229f);
                 const V3 up=Cross(s.Right(),s.aimDir);
-                const V3 center=s.player+s.BodyOffset+s.renderOffset-s.camEye;
+                const V3 center=s.player+s.BodyOffset-s.camEye;
+                CHECK(s.bodyOpacity>=0 && s.bodyOpacity<=1);
+                if(height==0 && std::abs(s.pitch)>1.56f) {
+                    CHECK(Len(center)<s.BodyRadius && s.bodyOpacity==0);
+                }
+                if(s.bodyOpacity<.999f) continue;
                 const float depth=Dot(center,s.aimDir);
                 const float heightOnScreen=Dot(center,up);
                 const float lower=heightOnScreen+halfFov*depth;
@@ -164,7 +171,7 @@ void KeepCharacterOnScreen()
                 const float extent=s.BodyRadius*std::sqrt(1+halfFov*halfFov);
                 CHECK(upper>extent && lower>extent);
                 for(float z:{-.3f,.57f}) {
-                    const V3 foot=s.player+V3{0,.04f,z}+s.renderOffset-s.camEye;
+                    const V3 foot=s.player+V3{0,.04f,z}-s.camEye;
                     CHECK(Dot(foot,up)+Dot(foot,s.aimDir)*halfFov>0);
                 }
             }
@@ -195,6 +202,7 @@ void KeepCharacterOnScreen()
         CHECK(s.aimDir.y<-.99999f && s.WorldAim().y<-.99999f);
         CHECK(Len(s.aimPoint-s.player)<.001f);
         s.inputFrame={};
+        s.GrantAll();
         s.Select(Grenade);
         s.Fire();
         for(int j=0;j<30;++j) s.Step(Tick);
@@ -369,12 +377,36 @@ void HammerMotion()
     CHECK(!s.hammerFromLeft);
 }
 
+void Inventory()
+{
+    Simulation s;
+    s.InitWorld();
+    CHECK(s.ammo==Simulation::SpawnAmmo && s.Owns(Hammer) && s.Owns(Gun));
+    for(int i=Shotgun;i<WeaponCount;++i) {
+        CHECK(!s.Owns(i));
+        s.Select(i);
+        CHECK(s.weapon==Hammer);
+    }
+    s.inputFrame.wheel=WHEEL_DELTA;
+    s.Step(.01f);
+    CHECK(s.weapon==Gun);
+    s.Step(.01f);
+    CHECK(s.weapon==Hammer);
+    s.inputFrame={};
+    s.player=s.pickups[1].pos;
+    s.Step(.01f);
+    CHECK(s.Owns(Grenade) && s.weapon==Grenade && s.ammo[Grenade]==10);
+    s.SpawnPlayer();
+    CHECK(s.ammo==Simulation::SpawnAmmo && !s.Owns(Grenade));
+}
+
 void CloseRangeAndPickups()
 {
     Simulation s;
     for(int w = Hammer; w < WeaponCount; ++w)
     {
         s.InitWorld();
+        s.GrantAll();
         s.Select(w);
         if(w == Hammer)
         {
@@ -428,5 +460,6 @@ int main()
     MovementResponse();
     HammerMotion();
     CloseRangeAndPickups();
+    Inventory();
     std::puts("Simulation checks passed");
 }

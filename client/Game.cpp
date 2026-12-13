@@ -23,6 +23,11 @@ void App::SetConsole(bool visible)
 void App::UpdateInput(float dt)
 {
     network.Poll(*this);
+    if(profile.open) {
+        if(network.Connected()) network.Controls(*this,true);
+        profile.Update(*this);
+        return;
+    }
     if(!paused && !console.open) {
         const bool typing=chat.open;
         if(!typing && inputFrame.keysPressed['T']) {
@@ -78,6 +83,8 @@ void App::UpdateInput(float dt)
         ReadControls();
         if(before!=weapon) pendingSlot=weapon+1;
         network.Controls(*this,false,selecting && !emotes.open && emotes.remaining>2.149f ? emotes.active : -1);
+        if(spectator) MoveSpectator(dt);
+        else network.Predict(*this,dt);
         UpdateCamera();
         return;
     }
@@ -89,7 +96,7 @@ void App::UpdateInput(float dt)
 void App::PlaySounds()
 {
     for(const auto &event:sounds) {
-        const auto mix=Spatialize(event,spectator ? spectatorEye : player+BodyOffset,Right());
+        const auto mix=Spatialize(event,spectator ? camEye : player+BodyOffset,spectator ? r.cameraRight : Right());
         audio.Play(event.cue,mix.volume*volume,mix.pan);
     }
 }

@@ -290,6 +290,7 @@ void Console::Execute(App &app,std::string_view text)
     } else if(name=="weapon") {
         const auto slot=Number<int>(arg,1,WeaponCount);
         if(!slot) { usage(); return; }
+        if(!app.Owns(*slot-1)) { Write("Pick it up first.",Tone::Error); return; }
         app.Select(*slot-1);
         if(app.network.Connected()) app.pendingSlot=*slot;
         Write(std::string("Selected ")+app.WeaponName(Weapon(app.weapon)),Tone::Result);

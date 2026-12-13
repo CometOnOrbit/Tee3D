@@ -1,6 +1,7 @@
 #include "Game.h"
 #include "Showcase.h"
 #include "Audio.h"
+#include "Version.h"
 
 #include <cstdio>
 #include <fstream>
@@ -63,6 +64,7 @@ struct Recorder {
     void Reset(Weapon item, size_t targets=0)
     {
         app.InitWorld();
+        app.GrantAll();
         app.pickups.clear();
         app.bots.resize(targets);
         app.Select(item);
@@ -89,6 +91,13 @@ struct Recorder {
                 track.Add(i,*sample,Spatialize(sound,listener,app.r.cameraRight));
             }
             app.DrawScene(hud);
+            if(std::string_view(clip)=="dm1" && i<76) {
+                const float alpha=std::clamp((76-i)/16.f,0.f,1.f);
+                const float white[]={1,1,1,alpha},gold[]={1,.84f,.42f,alpha};
+                app.r.Label(44,598,48,"TEE 3D",white,2);
+                app.r.Label(46,654,23,std::string(Version)+"     /     DM1",gold,1.5f);
+                app.r.FlushUI();
+            }
             std::snprintf(path,sizeof(path),"%s-%04d.png",clip,i);
             const HRESULT hr=app.r.SaveFrame(folder/path);
             if(FAILED(hr)) {
@@ -102,6 +111,24 @@ struct Recorder {
         }
         log<<clip<<": "<<std::dec<<frames<<" frames"<<std::endl;
         return S_OK;
+    }
+
+    HRESULT Bridge()
+    {
+        app.InitWorld(ArenaId::DM1);
+        return Take("dm1",135,[&](int frame) {
+            app.inputFrame={};
+            app.inputFrame.keysPressed[VK_SPACE]=frame==82;
+            app.inputFrame.mousePressed[0]=frame==97;
+            app.UpdateInput(Tick);
+            if(frame>=80) return true;
+            const float t=frame/80.f;
+            const float ease=t*t*(3-2*t);
+            const V3 eye=Lerp({28,42,68},app.camEye,ease);
+            const V3 focus=Lerp({0,18,0},app.camEye+app.aimDir*10,ease);
+            app.r.View(eye,focus);
+            return false;
+        });
     }
 
     HRESULT Swing()
@@ -142,6 +169,7 @@ struct Recorder {
             if(i==0) {
                 if(frame==0) {
                     app.InitWorld();
+                    app.GrantAll();
                     app.Select(Grenade);
                 } else {
                     Reset(Grenade,2);
@@ -187,10 +215,12 @@ struct Recorder {
 HRESULT RecordMotion(App &app, const std::filesystem::path &folder, std::ostream &log)
 {
     Recorder record{app,folder,log};
+    app.profile.name="星河";
     const auto count=record.bank.Load(app.r.resourceRoot/"audio");
     log<<"Audio bank: "<<std::dec<<count<<" samples"<<std::endl;
     if(!count) return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
     HRESULT hr=app.r.Resize(1280,720);
+    if(SUCCEEDED(hr)) hr=record.Bridge();
     if(SUCCEEDED(hr)) hr=record.Blast();
     if(SUCCEEDED(hr)) hr=record.Laser();
     if(SUCCEEDED(hr)) hr=record.Swing();

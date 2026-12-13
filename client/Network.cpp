@@ -1,6 +1,7 @@
 #include "Game.h"
 #include "Protocol.h"
 #include "Transport.h"
+#include "Tuning.h"
 #include <atomic>
 #include <mutex>
 #include <sstream>
@@ -31,8 +32,9 @@ struct NetworkClient::Session {
     int ping{-1};
     std::string error;
     std::deque<std::string> frames,commands;
+    std::deque<MoveSample> sent;
     ControlsState input;
-    bool haveInput{};
+    bool haveInput{},predictionReady{};
 
     void Run() {
         Transport transport;
@@ -49,6 +51,7 @@ struct NetworkClient::Session {
         }
         const int assigned=packet[6]-'0';
         int untilSample=0;
+        uint32_t sequence=0;
         // The host's 50 Hz snapshots pace outgoing input, independent of
         // refresh rate. Only swap bounded queues while holding the mutex.
         while(!stop && transport.Receive(packet)) {
@@ -65,7 +68,20 @@ struct NetworkClient::Session {
                 if(frames.size()>=8) frames.pop_front();
                 frames.push_back(std::move(packet));
                 outgoing.swap(commands);
-                if(haveInput) outgoing.push_back(input.Consume());
+                if(haveInput) {
+                    // Probe once alongside a normal input. An older server
+                    // ignores the probe and continues receiving working controls.
+                    const bool sequenced=predictionReady || !sequence;
+                    if(sequenced) {
+                        if(sent.size()==Prediction::MaxSamples) sent.pop_front();
+                        sent.push_back({++sequence,input.down|input.edge,input.yaw,input.pitch,
+                                        input.zoom,input.view!=0});
+                    }
+                    // Consume clears edges, so the probe cannot repeat a
+                    // jump or click even if it crosses a server tick.
+                    if(!predictionReady) outgoing.push_back(input.Consume());
+                    if(sequenced) outgoing.push_back(input.Consume()+" "+std::to_string(sequence));
+                }
             }
             for(auto &line:outgoing) {
                 if(stop) return;
@@ -102,6 +118,9 @@ void NetworkClient::Disconnect()
     link.reset();
     id=0;
     pingMs=-1;
+    prediction.pending.clear();
+    lastAck=0;
+    extrapolated=0;
     status.clear();
 }
 
@@ -124,7 +143,7 @@ void NetworkClient::Controls(App &app,bool blocked,int emote)
     c.view=app.firstPerson;
     link->haveInput=true;
     if(app.pendingSlot) c.slot=std::exchange(app.pendingSlot,0);
-    if(blocked) { c.edge=0; return; }
+    if(blocked) { c.edge=c.slot=0; c.emote=-1; return; }
     const auto &f=app.inputFrame;
     const auto &k=f.keysDown;
     c.down=k['W']+2*k['A']+4*k['S']+8*k['D']+16*k[VK_SPACE]+32*k[VK_CONTROL]+
@@ -133,15 +152,28 @@ void NetworkClient::Controls(App &app,bool blocked,int emote)
     if(emote>=0) c.emote=emote;
 }
 
+void NetworkClient::Predict(App &app,float dt)
+{
+    if(!lastAck || app.paused || app.console.open || app.spectator || app.respawn>0) return;
+    // Don't continue running into the distance during a network interruption.
+    constexpr float horizon=Prediction::MaxSamples/tuning::TickRate;
+    dt=std::min(dt,horizon-extrapolated);
+    if(dt<=0) return;
+    extrapolated+=dt;
+    app.PredictMovement(dt);
+}
+
 void NetworkClient::Poll(App &app)
 {
     if(!link) return;
     std::deque<std::string> frames;
+    std::deque<MoveSample> sent;
     std::string error;
     int number;
     {
         std::scoped_lock guard(link->mutex);
         frames.swap(link->frames);
+        sent.swap(link->sent);
         number=link->number;
         pingMs=link->ping;
         error=link->error;
@@ -153,13 +185,19 @@ void NetworkClient::Poll(App &app)
         app.console.Notice("Room disconnected.",true);
     };
     if(!error.empty()) { failure(error); return; }
+    for(const auto &move:sent) prediction.Sent(move);
+    if(frames.empty()) return;
+    const V3 previous=app.player;
+    const float previousStride=app.stride;
+    bool reset=app.paused || app.console.open;
+    uint32_t ack=0;
     for(const auto &packet:frames) {
         const auto end=packet.find('\n');
         Vote v;
         int map,kind;
         std::istringstream h(packet.substr(0,end));
         h.imbue(std::locale::classic());
-        if(end==packet.npos || end>300 ||
+        if(end==packet.npos || end>1024 ||
            !(h>>map>>kind>>v.target>>v.remaining>>v.yes>>v.no>>v.total>>v.choice) ||
            map<0 || map>1 || kind<0 || kind>2) {
             failure("服务器数据错误");
@@ -172,6 +210,7 @@ void NetworkClient::Poll(App &app)
         const bool joined=!id;
         if(joined) {
             id=number;
+            app.SendName();
             app.chat={};
             app.input.SetGameplayCapture(!app.paused && !app.console.open);
             app.localAdmin=false;
@@ -193,31 +232,54 @@ void NetworkClient::Poll(App &app)
             app.menu.ResetList();
         }
         const bool observer=app.spectator;
+        const V3 freeEye=app.spectatorEye;
+        const bool dead=app.respawn>0;
+        const float time=app.time;
         wire::Reader data{std::string_view(packet).substr(end+1)};
         try {
             wire::Transfer(data,app);
+            ack=0;
+            if(!data.data.empty()) wire::PredictionState(data,app,ack);
             if(!data.data.empty()) throw wire::Reader::Invalid{};
         } catch(const wire::Reader::Invalid &) {
             failure("服务器数据错误");
             return;
         }
+        // A forced respawn can teleport a living player, skipping the
+        // dead/alive transition normally used to invalidate input history.
+        const bool spawned=std::any_of(app.effects.begin(),app.effects.end(),[&](const Effect &e){
+            return e.kind==EffectKind::Spawn && e.age<=1.f/tuning::TickRate &&
+                   LenSq(e.pos-app.arena.spawn-App::BodyOffset)<.0001f;
+        });
+        reset|=changed || observer!=app.spectator || dead!=(app.respawn>0) || app.time<time || spawned;
         if(!changed && observer==app.spectator) {
             // Do not rewind the local mouse to the delayed server view.
             app.yaw=yaw;
             app.pitch=pitch;
+            if(observer) app.spectatorEye=freeEye;
         }
         if(app.vote.active && !v.active) app.menu.ClearSelection();
         app.vote=v;
-        if(notice.starts_with("chat ") && notice.size()>7 && notice[5]>='1' && notice[5]<='8') {
-            app.chat.Receive(notice[5]-'0',std::string_view(notice).substr(7));
+        if(notice.starts_with("names ")) {
+            app.ReceiveNames(std::string_view(notice).substr(6));
+        } else if(notice.starts_with("chat ") && notice.size()>7 && notice[5]>='1' && notice[5]<='8') {
+            const int peer=notice[5]-'0';
+            app.chat.Receive(peer,std::string_view(notice).substr(7),app.PeerName(peer));
         } else if(!notice.empty()) {
             app.console.Notice(notice);
             app.SetMessage(notice);
         }
         if(!app.paused && !app.console.open) app.PlaySounds();
         app.sounds.clear();
-        app.UpdateCamera();
     }
+    if(ack && !lastAck) {
+        std::scoped_lock guard(link->mutex);
+        link->predictionReady=true;
+    }
+    lastAck=ack;
+    extrapolated=0;
+    prediction.Reconcile(app,ack,previous,previousStride,reset);
+    app.UpdateCamera();
 }
 
 void App::ConnectRoom()
@@ -231,6 +293,7 @@ void App::ConnectRoom()
 void App::DisconnectRoom()
 {
     network.Disconnect();
+    peerNames={};
     localAdmin=false;
     pendingSlot=0;
     if(offline) {

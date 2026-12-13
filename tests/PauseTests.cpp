@@ -17,6 +17,7 @@ void FrozenScene()
 {
     tee::App app;
     app.InitWorld();
+    app.GrantAll();
     app.Select(tee::Grenade);
     app.Fire();
     app.inputFrame.mouseDown[1]=true;
@@ -58,6 +59,13 @@ void PointerMenu()
     auto message=[&](UINT id, WPARAM wp, LPARAM lp=0) {
         app.input.HandleMessage(app.hwnd,id,wp,lp,result);
     };
+    CHECK(Input::SuspendsPlay(WM_ACTIVATE,WA_INACTIVE));
+    CHECK(Input::SuspendsPlay(WM_ACTIVATEAPP,FALSE));
+    CHECK(Input::SuspendsPlay(WM_CANCELMODE,0));
+    CHECK(Input::SuspendsPlay(WM_SHOWWINDOW,FALSE));
+    CHECK(Input::SuspendsPlay(WM_SIZE,SIZE_MINIMIZED));
+    CHECK(Input::SuspendsPlay(WM_ENTERSIZEMOVE,0));
+    CHECK(!Input::SuspendsPlay(WM_SIZE,SIZE_RESTORED));
     // Bringing the window back while paused must not restore mouse capture.
     message(WM_ACTIVATE,WA_ACTIVE);
     CHECK(!app.input.IsActive());
@@ -80,6 +88,17 @@ void PointerMenu()
     app.inputFrame.cursorX=887;
     app.UpdateInput(.1f);
     CHECK(!app.paused && !app.input.IsActive() && !app.inputFrame.mousePressed[0]);
+    // A stale activation/resize cannot grant capture to a background game,
+    // even if a gameplay transition just requested relative input.
+    message(WM_ACTIVATE,WA_ACTIVE);
+    message(WM_SETFOCUS,0);
+    message(WM_SIZE,SIZE_RESTORED);
+    CHECK(!app.input.ReadyForFrame() && !app.input.IsActive());
+    message(WM_KEYDOWN,'W');
+    message(WM_MOUSEWHEEL,MAKEWPARAM(0,WHEEL_DELTA));
+    message(WM_LBUTTONDOWN,0);
+    const auto blocked=app.input.ConsumeFrame();
+    CHECK(!blocked.keysDown['W'] && !blocked.mousePressed[0] && blocked.wheel==0);
     message(WM_KEYDOWN,'A',LPARAM(1)<<30);
     CHECK(!app.input.ConsumeFrame().keysDown['A']);
     app.input.Shutdown();

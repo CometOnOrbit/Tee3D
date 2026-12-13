@@ -89,28 +89,32 @@ void RemoteDamage()
     auto &a=room.seats[1].game;
     auto &b=room.seats[2].game;
     room.Give(2);
+    room.Give(1);
     a.firstPerson=true;
     a.pitch=0;
     a.inputFrame.keysPressed['5']=true;
     a.inputFrame.mousePressed[0]=true;
     room.Tick();
-    CHECK(a.weapon==Rifle && a.ammo[Rifle]==4);
+    CHECK(a.weapon==Rifle && a.ammo[Rifle]==9);
     CHECK(!a.inputFrame.keysPressed['5'] && !a.inputFrame.mousePressed[0]);
-    CHECK(b.armor==6 && b.health==10 && b.hurtFlash>0);
+    CHECK(b.armor==6 && b.health==9 && b.hurtFlash>0);
     const auto snap=room.Snapshot(2);
     CHECK(snap.beams.size()==1 && !snap.sounds.empty());
     CHECK(b.beams.empty() && room.Snapshot(2).beams.size()==1);
     Advance(room,36);
-    CHECK(b.armor==6 && b.health==10);
-    for(int i=0;i<4;++i) {
+    CHECK(b.armor==6 && b.health==9);
+    for(int i=0;i<3;++i) {
         a.inputFrame.mousePressed[0]=true;
         room.Tick();
-        if(i<3) Advance(room,36);
+        if(i==0) CHECK(b.health==8 && b.armor==2);
+        if(i==1) CHECK(b.health==5 && b.armor==0);
+        if(i<2) Advance(room,36);
     }
     CHECK(b.respawn>2 && b.health==0 && a.kills==1);
     CHECK(!room.Snapshot(1).bots[Slot(2)].alive);
     Advance(room,112);
     CHECK(b.respawn==0 && b.health==10 && b.armor==0 && a.kills==1);
+    CHECK(b.ammo==Simulation::SpawnAmmo && b.weapon==Hammer);
     CHECK(Len(b.player-b.arena.spawn)<.001f && room.Snapshot(1).bots[Slot(2)].alive);
 }
 

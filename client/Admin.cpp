@@ -76,7 +76,7 @@ void App::AdminCommand(std::string_view command,std::string_view arg)
     } else if(command=="give" && arg=="all") {
         if(respawn>0 || spectator) { console.Notice("Join or respawn first.",true); return; }
         health=armor=10;
-        for(int &n:ammo) if(n>=0) n=10;
+        GrantAll();
         console.Notice("Inventory refilled.");
     }
 }

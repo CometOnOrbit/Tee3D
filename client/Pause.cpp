@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "Version.h"
 
 #include <algorithm>
 #include <cmath>
@@ -22,15 +23,10 @@ constexpr float gold[]   = {1, .83f, .49f, 1};
 constexpr Proposal proposals[] = {Proposal::Map, Proposal::Kick, Proposal::Spectate};
 constexpr ArenaId maps[] = {ArenaId::Baseplate, ArenaId::DM1};
 
-std::string PlayerName(int target)
-{
-    return target<0 ? "玩家 #" + std::to_string(-target) : "机器人 " + std::to_string(target+1);
-}
-
-std::string VoteTitle(Proposal type, int target, int self)
+std::string VoteTitle(Proposal type, int target, const App &app)
 {
     if(type==Proposal::Map) return std::string("更换地图：") + ArenaName(ArenaId(target));
-    const std::string name=target<0 && target==-self ? "你" : PlayerName(target);
+    const std::string name=target<0 && target==-app.network.Id() ? "你" : app.TargetName(target);
     return (type==Proposal::Kick ? "踢出玩家：" : "移至旁观：") + name;
 }
 
@@ -109,6 +105,7 @@ class PauseMenu {
         auto status=app.network.Status();
         if(status.empty()) status=online ? "已连接" : pending ? "正在连接" : "本地游玩";
         Text({57,220,755,31},status,21,white,0);
+        Text({0,268,width,26},std::string("Tee 3D   ")+Version,19,white,1);
         if(Button({852,199,230,42},online ? "断开连接" : pending ? "取消连接" : "连接服务器")) {
             if(online || pending) app.DisconnectRoom();
             else app.ConnectRoom();
@@ -145,30 +142,37 @@ class PauseMenu {
         Text({530,100,240,42},"身份",21,muted);
         Text({803,100,260,42},"状态",21,muted);
         int row=0;
-        auto player=[&](std::string_view name, std::string_view kind, int team, bool spectator, float respawn) {
+        auto player=[&](std::string_view name, std::string_view kind, int index, bool spectator, float respawn) {
             const float y=144+48.f*row;
             if(row%2==0) Fill({6,y,width-12,46},stripe);
-            constexpr float colors[][4]={{.97f,.28f,.26f,1},{.22f,.52f,.99f,1},{.94f,.73f,.37f,1}};
+            constexpr float sand[]={.78f,.64f,.40f,1};
             Fill({24,y+9,28,28},ink,14);
-            Fill({26,y+11,24,24},colors[team],12);
+            Fill({26,y+11,24,24},sand,12);
             Fill({35,y+16,4,10},ink,2);
             Fill({42,y+16,4,10},ink,2);
-            Text({70,y,430,46},name,24,team==2 ? gold : white,0);
+            Text({70,y,444,46},name,22,index<0 ? gold : white,0);
             Text({530,y,240,46},kind);
             std::string state=spectator ? "旁观" : "游戏中";
             if(!spectator && respawn>0) state=std::to_string(int(std::ceil(respawn)))+" 秒后重生";
-            Text({803,y,260,46},state,23,spectator ? muted : white);
+            if(app.spectator && index>=0 && !spectator && respawn<=0) {
+                bool current=app.following==index;
+                if(Button({830,y+4,206,38},current ? "自由旁观" : "跟随视角",current)) {
+                    app.following=current ? -1 : index;
+                    app.UpdateCamera();
+                    app.SetPaused(false);
+                }
+            } else Text({803,y,260,46},state,23,spectator ? muted : white);
             ++row;
         };
         const bool online=app.network.Connected();
-        player(online ? "你  #" + std::to_string(app.network.Id()) : "你",
-               online ? "在线玩家" : "本地玩家",2,app.spectator,app.respawn);
+        player(online ? app.TargetName(-app.network.Id()) : app.PeerName(0),
+               online ? "在线玩家  ·  你" : "本地玩家",-1,app.spectator,app.respawn);
         int index=0;
         for(size_t i=0;i<app.bots.size();++i) {
             const Bot &b=app.bots[i];
             if(b.kicked || index++<offset) continue;
-            player(PlayerName(b.peerId ? -b.peerId : int(i)),b.peerId ? "在线玩家" : "机器人",
-                   b.color & 1,b.spectator,b.respawn);
+            player(app.TargetName(b.peerId ? -b.peerId : int(i)),b.peerId ? "在线玩家" : "机器人",
+                   int(i),b.spectator,b.respawn);
             if(row>pageSize) break;
         }
     }
@@ -178,7 +182,7 @@ class PauseMenu {
         int observers=app.spectator ? 1 : 0;
         for(const auto &b : app.bots) if(!b.kicked && b.spectator) ++observers;
         const int elapsed=int(app.time);
-        Panel(67,321,"服务器信息");
+        Panel(67,367,"服务器信息");
         int row=0;
         auto detail=[&](std::string_view name, std::string_view value) {
             float y=104+46.f*row;
@@ -191,6 +195,7 @@ class PauseMenu {
         detail("服务器",online ? RoomName : "本地练习场");
         detail("游戏模式",online ? "联机对战" : "离线对战");
         detail("当前地图",ArenaName(app.arena.id));
+        detail("客户端版本",Version);
         detail("玩家人数",std::to_string(OtherPlayers()+1-observers)+" 人游戏中    "+
                std::to_string(observers)+" 人旁观");
         detail("游戏时间",std::to_string(elapsed/60)+(elapsed%60<10 ? ":0" : ":")+std::to_string(elapsed%60));
@@ -246,6 +251,7 @@ class PauseMenu {
         }
         if(Button({294,369,248,42},app.showFps ? "隐藏实时数据" : "显示实时数据",app.showFps))
             app.showFps=!app.showFps;
+        if(Button({554,369,248,42},"修改名字")) app.profile.Edit();
         if(Button({815,369,246,42},"恢复默认")) {
             app.sensitivity=base;
             app.volume=1;
@@ -265,7 +271,7 @@ class PauseMenu {
         if(app.vote.active) {
             const Vote &vote=app.vote;
             Panel(67,online ? 205.f : 165.f,"投票进行中");
-            Text({0,104,width,56},VoteTitle(vote.type,vote.target,app.network.Id()),25,gold);
+            Text({0,104,width,56},VoteTitle(vote.type,vote.target,app),25,gold);
             if(online)
                 Text({0,156,width,36},Tally(vote)+"       剩余 "+std::to_string(int(std::ceil(vote.remaining)))+" 秒",22);
             const float y=online ? 207.f : 167.f;
@@ -317,7 +323,7 @@ class PauseMenu {
             for(size_t i=0;i<app.bots.size();++i) {
                 const Bot &bot=app.bots[i];
                 if(bot.kicked || index++<offset) continue;
-                option(int(i),PlayerName(bot.peerId ? -bot.peerId : int(i)),
+                option(int(i),app.TargetName(bot.peerId ? -bot.peerId : int(i)),
                        bot.spectator ? "正在旁观" : "游戏中",type==Proposal::Kick || !bot.spectator,bot.peerId);
                 if(row==pageSize) break;
             }
@@ -325,7 +331,7 @@ class PauseMenu {
         }
         const bool valid=selectedIndex>=0;
         const int target=menu.selectedPeer ? -menu.selectedPeer : selectedIndex;
-        Text({26,footer,762,61},valid ? VoteTitle(type,target,app.network.Id()) :
+        Text({26,footer,762,61},valid ? VoteTitle(type,target,app) :
              map ? "请选择要更换的地图" : "请选择一名玩家",22,valid ? gold : muted,0);
         if(Button({852,footer+10,230,41},"发起投票",false,valid,23,valid ? hover : dark)) {
             app.StartVote(type,selectedIndex);
@@ -373,6 +379,7 @@ public:
 
 void App::SetPaused(bool value)
 {
+    if(profile.open && !value) return;
     if(paused==value) return;
     paused=value;
     if(paused) console.Close();
@@ -381,6 +388,7 @@ void App::SetPaused(bool value)
     audio.SetPaused(paused);
     scoreboard=false;
     inputFrame={};
+    if(paused && network.Connected()) network.Controls(*this,true);
     input.SetGameplayCapture(!paused);
 }
 
@@ -411,7 +419,7 @@ void App::DrawVote()
     const float s=std::min({std::max(r.height/900.f,.72f),r.width/760.f,r.height/480.f});
     const float x=14*s, y=123*s;
     const bool online=network.Connected();
-    const std::string title=VoteTitle(vote.type,vote.target,network.Id());
+    const std::string title=VoteTitle(vote.type,vote.target,*this);
     const float w=std::max(338*s,r.MeasureText(title,22*s)+98*s);
     r.RoundRect(x,y,w,(online ? 125 : 98)*s,10*s,panel);
     r.Label(x+14*s,y+9*s,22*s,title,white,1.25f*s);

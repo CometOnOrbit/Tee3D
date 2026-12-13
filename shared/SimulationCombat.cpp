@@ -3,6 +3,15 @@
 #include "Tuning.h"
 
 namespace tee {
+namespace {
+void ApplyDamage(float &health,float &armor,float damage)
+{
+    // Multi-point hits take one health before the armor absorbs the rest.
+    const float absorbed=std::min(armor,damage>1 ? damage-1 : damage);
+    armor-=absorbed;
+    health=std::max(0.f,health-(damage-absorbed));
+}
+}
 
 const char* Simulation::WeaponName(Weapon w)
 {
@@ -12,7 +21,7 @@ const char* Simulation::WeaponName(Weapon w)
 
 void Simulation::Select(int w)
 {
-    if(w < 0 || w >= WeaponCount || w == weapon)
+    if(!Owns(w) || w == weapon)
         return;
     weapon = w;
     Sound(Cue::Switch,player+BodyOffset,.55f);
@@ -27,7 +36,7 @@ void Simulation::HitBot(int index, float damage, V3 point)
     const bool newHit=bot.hitFlash<.095f;
     hitConfirm = bot.hitFlash = .15f;
     Sound(damage>=3 ? Cue::HitStrong : Cue::HitWeak,player+BodyOffset,.42f);
-    bot.health = std::max(0.f, bot.health - damage);
+    ApplyDamage(bot.health,bot.armor,damage);
     if(bot.health > 0)
     {
         effects.push_back({EffectKind::Hit, point, 0, bot.color});
@@ -49,9 +58,7 @@ void Simulation::TakeDamage(float amount)
 {
     if(respawn > 0)
         return;
-    const float absorbed = std::min(armor, amount);
-    armor -= absorbed;
-    health = std::max(0.f, health - (amount - absorbed));
+    ApplyDamage(health,armor,amount);
     hurtFlash = .18f;
     Sound(health<=0 ? Cue::Frag : amount>=3 ? Cue::LongHurt : Cue::Hurt,player+BodyOffset,.72f);
     if(health <= 0)
@@ -83,7 +90,7 @@ void Simulation::HammerImpact()
 
 void Simulation::Fire()
 {
-    if(spectator || respawn > 0 || fireCooldown > 0)
+    if(spectator || respawn > 0 || fireCooldown > 0 || !Owns(weapon))
         return;
     if(ammo[weapon] == 0)
     {

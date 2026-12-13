@@ -10,6 +10,7 @@
 #include "Vote.h"
 #include "Network.h"
 #include "Chat.h"
+#include "Profile.h"
 
 namespace tee {
 
@@ -24,6 +25,13 @@ struct App : Simulation {
     Vote vote;
     NetworkClient network;
     Chat chat;
+    Profile profile;
+    std::array<std::string,9> peerNames;
+    void SendName();
+    void ReceiveNames(std::string_view names);
+    std::string PeerName(int id) const;
+    std::string TargetName(int target) const;
+    void DrawNameplates();
     int following{-1};
     bool followFirst{};
     void WatchInput();

@@ -12,12 +12,12 @@ struct Chat {
     bool open{};
     void Update(App &app,float dt);
     void Draw(Renderer &r);
-    void Receive(int id,std::string_view hex);
+    void Receive(int id,std::string_view hex,std::string name={});
 
 private:
     struct Entry {
         int sender{};
-        std::string text;
+        std::string text,name;
         float age{};
     };
     std::deque<Entry> history;

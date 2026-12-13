@@ -24,19 +24,24 @@ float Smooth(float t)
 float FloorBoom(float boom,float angle)
 {
     if(angle<=0) return boom;
-    return std::min(boom,std::max(6.75f,boom)*(1-.52f*angle-.35f*angle*angle));
+    return std::max(0.f,std::min(boom,std::max(6.75f,boom)*(1-.45f*angle-.19f*angle*angle)));
 }
 
 float Shoulder(float distance,float angle)
 {
-    return Rise(std::max(4.65f,FloorBoom(distance,angle)))*
-           Smooth((MaxPitch-std::abs(angle))/(MaxPitch-1.025f));
+    const float lift=Rise(FloorBoom(distance,angle));
+    // Keep contact-range targets centred until the reticle would point
+    // below a touching body. Beyond that, aim smoothly towards our feet.
+    const float start=angle<0 ? 1.04f : .95f;
+    return lift*Smooth((MaxPitch-std::abs(angle))/(MaxPitch-start));
 }
 
 float Boom(float wanted,float angle)
 {
-    const float approach=Smooth((-angle-.25f)/1.3f);
-    return wanted-std::min(wanted-4.65f,2.1f)*approach;
+    if(angle>=0) return wanted;
+    // A steep look at the feet transitions to an unobstructed centre ray.
+    const float tilt=.65f*(1-std::cos(angle))+.35f*(-angle/MaxPitch);
+    return std::lerp(wanted,.16f,tilt);
 }
 
 // Entry distance on a normalized ray. A ray already inside a body hits it
@@ -143,10 +148,12 @@ void Simulation::SyncCamera()
     // the arm before reaching the horizon of the ground-level orbit.
     float arm=boom;
     float floor=0;
-    bool obstructed=false;
     if(!firstPerson) {
         floor=arena.SurfaceBelow(player);
-        arm=std::min(boom,std::max(center.y-floor-Clearance,FloorBoom(boom,pitch)));
+        const float available=std::max(0.f,center.y-floor-Clearance);
+        const float close=Smooth((pitch-.84f)/.6f);
+        const float floorLimit=std::lerp(available,std::max(.14f,available-.72f),close);
+        arm=std::min(boom,std::max(floorLimit,FloorBoom(boom,pitch)));
     }
     camEye=pivot-aimDir*arm;
     if(!firstPerson) {
@@ -170,23 +177,20 @@ void Simulation::SyncCamera()
                 float span=Len(camEye-start);
                 if(arena.Cast(start,dir,span,normal,.18f)) {
                     camEye=start+dir*std::max(0.f,span-.025f);
-                    obstructed=true;
                 }
             }
         }
         aimDir=Normalize(aimPoint-camEye);
     }
     camTarget = camEye + aimDir * 10;
-    // The near character is framed independently when the camera would
-    // go below the plate. Collision, shots and aim all use the real position.
-    renderOffset={};
-    if(!firstPerson && !obstructed) {
-        const float visualBoom=std::max(4.65f,arm);
-        const float rise=pitch>0 ? Rise(visualBoom) : shoulder;
-        renderOffset=camEye+aimDir*visualBoom-Cross(Right(),aimDir)*rise-center;
-    }
-    bodyOpacity=firstPerson ? 1.f : 1.f-.55f*Smooth((-pitch-1.17f)/.32f);
-    if(obstructed) bodyOpacity*=Smooth((Len(camEye-center)-1.15f)/2.6f);
+    // Keep feet, hook and shadow anchored to the same physical coordinates.
+    // Fade the actual model instead of moving it to an artificial depth.
+    const V3 relative=center-camEye;
+    const float depth=Dot(relative,aimDir);
+    // A floor or wall may push the eye away from the normal orbit. Fade
+    // before the feet are cropped, using the actual view after collision.
+    const float margin=depth*std::tan(28*PI/180)-std::abs(Dot(relative,Cross(Right(),aimDir)));
+    bodyOpacity=firstPerson ? 1.f : Smooth(std::min((depth-1.48f)/3.14f,margin/1.4f));
 }
 
 V3 Simulation::WorldAim() const
@@ -241,8 +245,14 @@ void Simulation::ReadControls()
         if(pressed['1' + i])
             Select(i);
     const int steps = (zoomWheel ? 0 : notches) + int(inputFrame.mousePressed[2]);
-    if(steps != 0)
-        Select((weapon + steps % WeaponCount + WeaponCount) % WeaponCount);
+    if(steps) {
+        int next=weapon;
+        for(int i=0;i<std::abs(steps);++i) {
+            do { next=(next+(steps>0 ? 1 : -1)+WeaponCount)%WeaponCount; }
+            while(!Owns(next));
+        }
+        Select(next);
+    }
 }
 
 } // namespace tee

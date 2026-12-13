@@ -13,7 +13,7 @@ void Scatter(Renderer &r, const Effect &effect)
     if(t>=1) return;
     const float radius = impact ? .94f : (pop ? 2.2f : 1.68f);
     const int count = impact ? 7 : (pop ? 25 : 13);
-    const Color team = Team(effect.team).body;
+    const Color team = Sand.body;
     const V3 at = effect.pos;
     const V3 x = r.cameraRight, y = r.cameraUp;
     if(!impact) {

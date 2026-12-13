@@ -5,9 +5,93 @@
 void tee::App::DrawScene(bool) {}
 
 #define CHECK(c) do { if(!(c)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#c); std::exit(1); } } while(false)
+
+static void MovementPrediction()
+{
+    using namespace tee;
+    Simulation game;
+    game.InitWorld();
+    game.bots.clear();
+    game.pickups={{Grenade,game.player}};
+    game.inputFrame.keysDown['D']=true;
+    game.inputFrame.mouseDown[0]=true;
+    game.PredictMovement(.01f);
+    CHECK(game.player.x>0 && game.time==0 && game.attackAge==100);
+    CHECK(!game.Owns(Grenade) && game.pickups[0].visible && game.sounds.empty());
+
+    // A delayed snapshot for the first tick must include the same unacked
+    // jump as a direct simulation, without duplicating it once acknowledged.
+    Simulation sim[4];
+    sim[0].InitWorld();
+    sim[0].bots.clear();
+    sim[0].pickups.clear();
+    Prediction prediction;
+    for(uint32_t i=1;i<=3;++i) {
+        auto &step=sim[i];
+        step=sim[i-1];
+        step.inputFrame.keysDown['D']=true;
+        step.inputFrame.keysPressed[VK_SPACE]=i==2;
+        prediction.Sent({i,i==2 ? 8|64 : 8,step.yaw,step.pitch,step.cameraDistance,false});
+        step.Step(.02f);
+    }
+    for(uint32_t ack=1;ack<=3;++ack) {
+        auto s=sim[ack];
+        s.yaw=.45f;
+        s.pitch=.5f;
+        s.firstPerson=true;
+        s.cameraDistance=5;
+        s.health=4;
+        s.inputFrame.text="input";
+        s.inputFrame.mouseDx=42;
+        s.sounds.clear();
+        prediction.Reconcile(s,ack,sim[3].player,sim[3].stride,false);
+        CHECK(prediction.pending.size()==3-ack);
+        CHECK(Len(s.player-sim[3].player)<.0001f && Len(s.velocity-sim[3].velocity)<.0001f);
+        CHECK(!s.grounded && s.doubleJump && s.health==4 && s.time==sim[ack].time);
+        CHECK(s.yaw==.45f && s.pitch==.5f && s.firstPerson && s.cameraDistance==5);
+        CHECK(s.inputFrame.text=="input" && s.inputFrame.mouseDx==42 && s.sounds.empty());
+    }
+    for(uint32_t i=4;i<40;++i) prediction.Sent({i,8,0,0,6.75f,false});
+    CHECK(prediction.pending.size()==Prediction::MaxSamples);
+    const auto old=game.player;
+    prediction.Reconcile(game,0,{},0,false);
+    CHECK(Len(game.player-old)==0);
+    prediction.Reconcile(game,20,{},0,true);
+    CHECK(prediction.pending.empty() && Len(game.player-old)==0);
+    for(bool observing:{true,false}) {
+        game.spectator=observing;
+        game.respawn=observing ? 0.f : 1.f;
+        prediction.Sent({41,8,0,0,6.75f,false});
+        prediction.Reconcile(game,40,{},0,false);
+        game.PredictMovement(.02f);
+        CHECK(prediction.pending.empty() && Len(game.player-old)==0);
+    }
+}
+
 int main()
 {
     using namespace tee;
+    MovementPrediction();
+    {
+        App view;
+        view.InitWorld();
+        view.SetSpectator(true);
+        view.spectatorEye={0,1.04f,0};
+        view.pitch=view.yaw=0;
+        view.bots[2].pos={0,0,-4};
+        view.inputFrame.mousePressed[0]=true;
+        view.UpdateInput(.01f);
+        CHECK(view.following==2);
+        view.inputFrame={};
+        view.inputFrame.wheel=WHEEL_DELTA;
+        view.UpdateInput(.01f);
+        CHECK(view.cameraDistance<6.75f);
+        view.bots[2].alive=false;
+        view.bots[2].respawn=1;
+        CHECK(view.FollowCamera() && view.following==2);
+        view.bots[2].kicked=true;
+        CHECK(!view.FollowCamera() && view.following==-1);
+    }
     App a;
     a.InitWorld(ArenaId::DM1);
     CHECK(!a.network.Connected() && !a.network.Connecting() && !a.localAdmin);

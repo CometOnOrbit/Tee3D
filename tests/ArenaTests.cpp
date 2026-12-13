@@ -157,6 +157,7 @@ void SideReflection()
     s.yaw=-PI/2+.24f;
     s.pitch=0;
     s.SyncCamera();
+    s.GrantAll();
     s.Select(Rifle);
     s.Fire();
     CHECK(s.beams.size()==1 && s.beams.front().reflects);

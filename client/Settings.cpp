@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "PlayerText.h"
 #include <fstream>
 
 namespace tee {
@@ -17,15 +18,21 @@ void App::LoadSettings()
     std::ifstream file(Preferences());
     float zoom,fov,sens,gain;
     bool silent,stats;
-    if(!(file>>zoom>>fov>>sens>>gain>>silent>>stats)) return;
-    if(!(zoom>=4.65f && zoom<=11 && fov>=45 && fov<=105 &&
-         sens>=.000319f && sens<=.01601f && gain>=0 && gain<=1)) return;
-    cameraDistance=zoom;
-    r.SetFov(fov);
-    sensitivity=sens;
-    volume=gain;
-    muted=silent;
-    showFps=stats;
+    if((file>>zoom>>fov>>sens>>gain>>silent>>stats) && zoom>=4.65f && zoom<=11 &&
+       fov>=45 && fov<=105 && sens>=.000319f && sens<=.01601f && gain>=0 && gain<=1) {
+        cameraDistance=zoom;
+        r.SetFov(fov);
+        sensitivity=sens;
+        volume=gain;
+        muted=silent;
+        showFps=stats;
+        std::string line;
+        if(std::getline(file>>std::ws,line)) profile.name=playertext::Name(line);
+    }
+    if(profile.name.empty()) {
+        paused=true;
+        profile.Edit();
+    }
 }
 
 void App::SaveSettings() const
@@ -35,6 +42,6 @@ void App::SaveSettings() const
     std::error_code error;
     std::filesystem::create_directories(path.parent_path(),error);
     if(!error) std::ofstream(path)<<cameraDistance<<' '<<r.fovDegrees<<' '<<sensitivity
-                                 <<' '<<volume<<' '<<muted<<' '<<showFps<<'\n';
+                                 <<' '<<volume<<' '<<muted<<' '<<showFps<<'\n'<<profile.name<<'\n';
 }
 } // namespace tee

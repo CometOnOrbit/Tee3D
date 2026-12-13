@@ -10,11 +10,13 @@
 //        if(input.HandleMessage(hwnd, msg, wParam, lParam, inputResult))
 //            return inputResult;
 //      Unhandled messages should continue through the app's normal WndProc.
-//   3. After pumping the Windows message queue each frame, call ConsumeFrame().
+//   3. SetGameplayCapture(true) explicitly when entering play. Pause on
+//      SuspendsPlay messages and check ReadyForFrame after pumping messages.
+//      Call ConsumeFrame() once per frame.
 //   4. On shutdown call Shutdown().
 //
-// WM_ACTIVATE is handled internally: the cursor is hidden/clipped and raw mouse
-// input is registered only in focused gameplay. Menus use the system cursor.
+// Raw mouse input and cursor centering are limited to focused gameplay.
+// Activation never grants capture; menus use the system cursor.
 // The module reports input only; it never changes camera or gameplay state.
 #ifdef _WIN32
 class Input final
@@ -28,6 +30,8 @@ public:
 	bool Initialize(HWND hwnd);
 	void Shutdown();
 	void SetGameplayCapture(bool enabled);
+	static bool SuspendsPlay(UINT message, WPARAM wParam);
+	bool ReadyForFrame();
 
 	// Returns true when the message has been fully handled. WM_INPUT is passed to
 	// DefWindowProc internally after reading its payload, as required by Win32.
@@ -36,14 +40,13 @@ public:
 	// Return current held states and edge events, then clear edge/delta accumulators.
 	InputFrame ConsumeFrame();
 
-	bool IsActive() const { return m_Active; }
+	bool IsActive() const { return m_Active && HasFocus(); }
 
 private:
 	void SetActive(bool active);
+	bool HasFocus() const;
 	bool RegisterRawMouse(bool enable);
-	void UpdateClipRect();
 	void CenterCursor(InputFrame *frame = nullptr);
-	void RestoreCursor();
 	void ResetInputs();
 	void SetKey(UINT key, bool down, bool repeated);
 	void SetMouseButton(int index, bool down);
@@ -51,12 +54,10 @@ private:
 	HWND m_Hwnd{};
 	bool m_Initialized{};
 	bool m_Active{};
-	bool m_WantsCapture{true};
+	bool m_WantsCapture{};
 	bool m_RawRegistered{};
 	bool m_AbsoluteMouse{};
-	bool m_ClipApplied{};
 	POINT m_Click{};
-	int m_CursorHideCalls{};
 	std::array<bool, 256> m_KeysDown{};
 	std::array<bool, 256> m_KeysPressed{};
 	std::array<bool, 256> m_KeysReleased{};

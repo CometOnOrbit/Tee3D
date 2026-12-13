@@ -69,4 +69,13 @@ template<class IO> void Transfer(IO &io,Simulation &s)
         if(int(e.cue)<0 || e.cue>=Cue::Count) throw Reader::Invalid{};
     });
 }
+
+// Only peers that send input sequence numbers opt into this trailer.
+template<class IO> void PredictionState(IO &io,Simulation &s,uint32_t &sequence)
+{
+    io.Value(sequence);
+    auto &hook=s.hook;
+    io.Value(hook.direction.x); io.Value(hook.direction.y); io.Value(hook.direction.z);
+    io.Value(hook.travel); io.Value(hook.cable); io.Value(hook.attachedTime);
+}
 } // namespace tee::wire

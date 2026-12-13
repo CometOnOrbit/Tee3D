@@ -24,6 +24,23 @@ void Accelerate(V3 &velocity, V3 wish, bool grounded, float dt)
 
 } // namespace
 
+void Simulation::PredictMovement(float dt)
+{
+    if(dt<=0 || spectator || respawn>0) return;
+    // Reuse exactly the room's movement integrator without advancing combat,
+    // replaying sounds, changing other players or collecting pickups.
+    const bool advance=advanceWorld;
+    auto targets=bots;
+    auto events=std::move(sounds);
+    advanceWorld=false;
+    if(inputFrame.mousePressed[1] && hook.stage==HookLine::Stage::Returning) hook={};
+    if(inputFrame.mouseDown[1] && !hook.Visible()) SyncCamera();
+    MovePlayer(dt);
+    advanceWorld=advance;
+    bots=std::move(targets);
+    sounds=std::move(events);
+}
+
 void Simulation::MovePlayer(float dt)
 {
     if(inputFrame.keysPressed[VK_SPACE] && (grounded || doubleJump)) {

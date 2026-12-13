@@ -79,7 +79,7 @@ void Simulation::SpawnPlayer()
     attackAge = 100;
     hammerFromLeft = false;
     weapon = Hammer;
-    ammo = {-1, 10, 5, 5, 5};
+    ammo=SpawnAmmo;
     grounded = doubleJump = true;
     effects.push_back({EffectKind::Spawn, player + BodyOffset});
     Sound(Cue::Spawn,player+BodyOffset,.72f);
@@ -185,6 +185,18 @@ void Simulation::UpdatePickups(float dt)
     }
 }
 
+void Simulation::MoveSpectator(float dt)
+{
+    const auto &keys=inputFrame.keysDown;
+    V3 wish=Forward()*float(keys['W']-keys['S'])+Right()*float(keys['D']-keys['A']);
+    wish.y+=float(keys[VK_SPACE]-keys[VK_CONTROL]);
+    spectatorEye+=Normalize(wish)*(23.f*dt);
+    const float x=arena.halfWidth+35,z=arena.halfDepth+35;
+    spectatorEye.x=std::clamp(spectatorEye.x,-x,x);
+    spectatorEye.y=std::clamp(spectatorEye.y,.25f,100.f);
+    spectatorEye.z=std::clamp(spectatorEye.z,-z,z);
+}
+
 void Simulation::Step(float dt)
 {
     sounds.clear();
@@ -201,16 +213,7 @@ void Simulation::Step(float dt)
         MovePlayer(dt);
     }
     else {
-        if(spectator) {
-            const auto &keys=inputFrame.keysDown;
-            V3 wish=Forward()*float(keys['W']-keys['S'])+Right()*float(keys['D']-keys['A']);
-            wish.y+=float(keys[VK_SPACE]-keys[VK_CONTROL]);
-            spectatorEye+=Normalize(wish)*(23.f*dt);
-            const float x=arena.halfWidth+35,z=arena.halfDepth+35;
-            spectatorEye.x=std::clamp(spectatorEye.x,-x,x);
-            spectatorEye.y=std::clamp(spectatorEye.y,.25f,100.f);
-            spectatorEye.z=std::clamp(spectatorEye.z,-z,z);
-        }
+        if(spectator) MoveSpectator(dt);
         const int steps=std::max(1,int(std::ceil(dt*200)));
         for(int i=0;i<steps;++i) {
             MoveTargets(dt/steps);

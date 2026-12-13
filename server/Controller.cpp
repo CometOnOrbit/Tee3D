@@ -1,6 +1,7 @@
 #include "Controller.h"
 #include "Protocol.h"
 #include "Tuning.h"
+#include "PlayerText.h"
 #include <charconv>
 #include <iomanip>
 #include <sstream>
@@ -14,7 +15,7 @@ constexpr int BotId=101;
 // Parse borrowed spans. No transcript of console commands or passwords
 // is kept on the server. Chat is explicitly encoded as UTF-8 hex.
 struct Words {
-    std::array<std::string_view,8> token{};
+    std::array<std::string_view,9> token{};
     size_t count{};
     explicit Words(std::string_view line)
     {
@@ -40,39 +41,11 @@ struct Words {
     }
 };
 
-bool ValidChat(std::string_view hex)
-{
-    if(hex.empty() || hex.size()>240 || hex.size()%2) return false;
-    uint32_t cp=0,minimum=0;
-    int left=0;
-    for(size_t i=0;i<hex.size();i+=2) {
-        unsigned byte{};
-        const auto begin=hex.data()+i;
-        const auto parsed=std::from_chars(begin,begin+2,byte,16);
-        if(parsed.ec!=std::errc{} || parsed.ptr!=begin+2) return false;
-        if(left) {
-            if((byte&0xc0)!=0x80) return false;
-            cp=(cp<<6)|(byte&63);
-            --left;
-        } else if(byte<128) {
-            cp=byte;
-            minimum=0;
-        } else if(byte>=0xc2 && byte<=0xf4) {
-            left=byte<0xe0 ? 1 : byte<0xf0 ? 2 : 3;
-            minimum=left==1 ? 0x80 : left==2 ? 0x800 : 0x10000;
-            cp=byte&(0x3fu>>left);
-        } else return false;
-        if(!left && (cp<minimum || cp>0x10ffff || (cp>=0xd800 && cp<=0xdfff) ||
-           cp<32 || (cp>=0x7f && cp<=0x9f) || cp==0x2028 || cp==0x2029)) return false;
-    }
-    return !left;
-}
-
 bool Controls(Room::Seat &seat,const Words &args)
 {
     int mask,slot,view,emote;
     float yaw,pitch,zoom;
-    if(args.count!=8 || !args.Read(1,mask) || !args.Read(2,slot) ||
+    if((args.count!=8 && args.count!=9) || !args.Read(1,mask) || !args.Read(2,slot) ||
        !args.Read(3,view) || !args.Read(4,emote) || !args.Read(5,yaw) ||
        !args.Read(6,pitch) || !args.Read(7,zoom)) return false;
     if(!(mask>=0 && mask<=2047 && slot>=0 && slot<=WeaponCount &&
@@ -156,6 +129,7 @@ void Controller::Remove(int id)
     // Reserve the slot until the transport closes this connection. In
     // particular, its final Leave must not remove a newer occupant.
     players[id].kicked=true;
+    for(auto &p:players) p.nextRoster=0;
     room.Leave(id);
     if(ballot && (ballot->votes[id]!=2 || ballot->target==-id)) Resolve(false);
 }
@@ -247,9 +221,19 @@ void Controller::Command(int id,std::string_view line)
     const auto cmd=words.token[0],arg=words.token[1];
     const size_t n=words.count-1;
     if(cmd=="i") {
-        if(Controls(room.seats[id],words)) p.lastInput=now;
+        uint32_t sequence=0;
+        if(words.count==9 && (!words.Read(8,sequence) || sequence<=p.received)) return;
+        if(Controls(room.seats[id],words)) {
+            p.lastInput=now;
+            if(sequence) p.received=sequence;
+        }
+    } else if(cmd=="name" && n==1) {
+        const auto name=playertext::Name(playertext::Decode(arg,playertext::MaxBytes));
+        if(name.empty() || p.name==name) return;
+        p.name=name;
+        for(auto &user:players) user.nextRoster=0;
     } else if(cmd=="chat") {
-        if(n!=1 || now<p.nextChat || !ValidChat(arg)) return;
+        if(n!=1 || now<p.nextChat || playertext::Decode(arg,playertext::MaxChat).empty()) return;
         p.nextChat=now+7*Second/10;
         Broadcast("chat "+std::to_string(id)+" "+std::string(arg));
     } else if(cmd=="observe" && n==1 && (arg=="0" || arg=="1")) {
@@ -307,6 +291,9 @@ void Controller::Tick()
         else if(idle>Second/2) room.seats[id].game.inputFrame={};
     }
     room.Tick();
+    // The transport can collect inputs between ticks. Acknowledge only
+    // commands already represented in the authoritative positions.
+    for(auto &p:players) p.simulated=p.received;
 }
 
 std::string Controller::Frame(int id)
@@ -322,12 +309,24 @@ std::string Controller::Frame(int id)
               <<b.total<<' '<<b.votes[id]<<' ';
     } else header<<"0 0 0 0 0 0 0 ";
     auto &notices=players[id].notices;
+    auto &viewer=players[id];
+    // Only clients that sent a name understand this notice. Full rosters
+    // clear reused seats; repeat in case a snapshot was lost on a slow PC.
     if(!notices.empty()) header<<notices.front();
+    else if(!viewer.name.empty() && now>=viewer.nextRoster) {
+        header<<"names";
+        for(int peer=1;peer<=Room::MaxUsers;++peer) {
+            if(!Kicked(peer) && !players[peer].name.empty())
+                header<<' '<<peer<<':'<<playertext::Encode(players[peer].name);
+        }
+        viewer.nextRoster=now+4*Second;
+    }
     header<<'\n';
     auto snapshot=room.Snapshot(id);
     wire::Writer frame{header.str()};
     try {
         wire::Transfer(frame,snapshot);
+        if(viewer.simulated) wire::PredictionState(frame,snapshot,viewer.simulated);
     } catch(const wire::Reader::Invalid &) {
         // Never put a truncated snapshot on the wire.
         return {};

@@ -57,6 +57,9 @@ void Editing()
     app.UpdateInput(.12f);
     CHECK(app.time==0 && app.yaw==0 && !app.firstPerson && app.attackAge>1);
     CHECK(app.weapon==Hammer && !app.hook.Visible() && LenSq(app.player)==0);
+    Run(app,"weapon 4");
+    CHECK(app.weapon==Hammer && !app.Owns(Grenade));
+    app.GrantAll();
     Send(app,"we",VK_TAB);
     Run(app,"4");
     CHECK(app.weapon==Grenade);

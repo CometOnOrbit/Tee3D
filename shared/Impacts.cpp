@@ -10,7 +10,7 @@ void Simulation::CastBeam(V3 origin, V3 direction, float remaining, bool allowBo
     if(hit.floor && arena.id==ArenaId::Baseplate) end.y=0;
     const bool reflects = allowBounce && hit.floor && remaining-hit.distance>.001f;
     beams.push_back({origin,end,age,reflects,hit.normal});
-    if(hit.bot>=0) HitBot(hit.bot,4,end);
+    if(hit.bot>=0) HitBot(hit.bot,tuning::LaserDamage,end);
 }
 
 void Simulation::UpdateBeams(float dt)

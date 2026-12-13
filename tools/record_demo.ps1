@@ -16,7 +16,7 @@ if ($result.ExitCode -ne 0) {
 
 $completed = 0
 foreach ($line in Get-Content -LiteralPath (Join-Path $frames 'capture.log')) {
-    if ($line -notmatch '^(blast|laser|hammer|hook): (\d+) frames$') { continue }
+    if ($line -notmatch '^(dm1|blast|laser|hammer|hook): (\d+) frames$') { continue }
     $name = $Matches[1]
     $count = [int]$Matches[2]
     $target = Join-Path $out "$name.mp4"
@@ -37,4 +37,23 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $frames 'capture.log')) {
     Write-Output "$target ($count frames)"
     ++$completed
 }
-if ($completed -ne 4) { throw "Missing clips. Check $frames\capture.log" }
+if ($completed -ne 5) { throw "Missing clips. Check $frames\capture.log" }
+
+# Use a single time base for the reel. Join the original stereo tracks
+# at exact video-frame boundaries instead of concatenating AAC padding.
+$parts = @('dm1','hammer','hook','laser','blast')
+$inputs = @()
+$graph = ''
+$streams = ''
+for ($i=0; $i -lt $parts.Count; ++$i) {
+    $name = $parts[$i]
+    $inputs += @('-i', (Join-Path $out "$name.mp4"))
+    $graph += "[$i`:a]aresample=48000,apad,atrim=end_sample=$([int]((Get-Item -LiteralPath (Join-Path $frames "$name.s16le")).Length / 4))[a$i];"
+    $streams += "[$i`:v][a$i]"
+}
+$graph += $streams + 'concat=n=5:v=1:a=1[v][a]'
+$reel=Join-Path $out "Tee3D-demo.mp4"
+& $encoder -hide_banner -loglevel error -y @inputs -filter_complex $graph -map '[v]' -map '[a]' `
+    -c:v libx264 -crf 16 -preset fast -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart $reel
+if ($LASTEXITCODE -ne 0) { throw "Demo encoding failed" }
+Write-Output $reel

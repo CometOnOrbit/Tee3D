@@ -13,7 +13,6 @@ namespace {
 constexpr float white[] = {1, 1, 1, 1};
 constexpr float ink[] = {.085f, .145f, .225f, 1};
 constexpr float sand[] = {.78f, .64f, .40f, 1};
-constexpr float teams[][4] = {{.91f, .27f, .28f, 1}, {.22f, .51f, .94f, 1}};
 
 struct Sight
 {
@@ -77,7 +76,7 @@ void Meters(App& app, float scale)
     }
 }
 
-// Use the team's actual skin and a single bold silhouette even at icon scale.
+// Use the default skin and a single bold silhouette even at icon scale.
 void Portrait(Renderer& r, float x, float y, float d, const float color[4], bool out = false)
 {
     const float body = d * 1.56f;
@@ -115,9 +114,9 @@ void Standings(App& app, float s)
     constexpr float active[] = {.08f, .48f, .36f, 1};
     constexpr float waiting[] = {.43f, .49f, .56f, 1};
     Renderer& r = app.r;
-    const float w = 394 * s;
     const auto rows=std::count_if(app.bots.begin(),app.bots.end(),[](const Bot &b){return !b.kicked;});
     s=std::min(s,r.height/(110+48*float(rows)));
+    const float w = 572 * s;
     const float h = (84 + 48 * float(rows)) * s;
     const float x = (r.width - w) * .5f, y = (r.height - h) * .5f;
     r.RoundRect(x, y + 5 * s, w, h, 20 * s, shadow);
@@ -129,22 +128,22 @@ void Standings(App& app, float s)
         r.Label(x + w - 23 * s - r.MeasureText(text, size), cy - size * .5f, size, text, color);
     };
     Portrait(r, x + 40 * s, y + 34 * s, 34 * s, sand);
-    r.Label(x + 74 * s, y + 22 * s, 28 * s, "You", ink);
-    value(y + 36 * s, std::to_string(app.kills) + (app.kills == 1 ? " frag" : " frags"), ink);
+    r.Label(x + 74 * s, y + 22 * s, 24 * s, app.PeerName(app.network.Id()), ink);
+    value(y + 36 * s, app.spectator ? "旁观" : std::to_string(app.kills)+" 击杀", ink);
     int visible=0;
     for(size_t i = 0; i < app.bots.size(); ++i)
     {
         const Bot& bot = app.bots[i];
         if(bot.kicked) continue;
         const float cy = y + (93 + 48 * float(visible++)) * s;
-        Portrait(r, x + 40 * s, cy - 1.5f * s, 29 * s, teams[bot.color & 1], !bot.alive);
-        r.Label(x + 74 * s, cy - 12 * s, 24 * s, bot.peerId ? "玩家 #"+std::to_string(bot.peerId) :
-                "机器人 " + std::to_string(i + 1), ink);
+        Portrait(r, x + 40 * s, cy - 1.5f * s, 29 * s, sand, !bot.alive);
+        r.Label(x + 74 * s, cy - 11 * s, 22 * s,
+                bot.peerId ? app.PeerName(bot.peerId) : app.TargetName(int(i)), ink);
         if(bot.spectator) value(cy,"旁观",waiting);
         else if(bot.alive)
-            value(cy, "Ready", active);
+            value(cy, "游戏中", active);
         else
-            value(cy, "Back in " + std::to_string(int(std::ceil(bot.respawn))) + "s", waiting);
+            value(cy, std::to_string(int(std::ceil(bot.respawn))) + " 秒重生", waiting);
     }
 }
 
@@ -189,25 +188,38 @@ void App::DrawHUD()
         return;
     }
 
+    const Bot *watch=spectator && following>=0 && following<int(bots.size()) ? &bots[following] : nullptr;
     if(!spectator) ScoreBadge(r, kills, s);
-    else {
-        const std::string info=following<0 ?
-            "自由旁观   左键跟随    WASD 移动    空格上升    Ctrl 下降" :
-            (bots[following].peerId ? "玩家 #"+std::to_string(bots[following].peerId) :
-             "机器人 "+std::to_string(following+1))+"    左右键切换目标    F5 切视角    鼠标右键自由旁观";
-        r.Label((width-r.MeasureText(info,23*s))*.5f,height-39*s,23*s,info,white,1.5f*s);
+    else if(!chat.open && !console.open) {
+        constexpr float panel[]={.04f,.07f,.12f,.72f},gold[]={1,.84f,.48f,1};
+        std::string who="自由旁观";
+        if(watch) {
+            who=watch->peerId ? PeerName(watch->peerId) : TargetName(following);
+            who+=!watch->alive ? "    等待重生" : followFirst ? "    第一人称" : "    第三人称";
+        }
+        const std::string info=watch ? "左右键切人     F5 视角     滚轮调距     右键自由旁观" :
+            "左键选人     左右键切人     WASD 移动     空格上升     Ctrl 下降";
+        const float w=std::max(r.MeasureText(info,18*s),r.MeasureText(who,23*s))+48*s;
+        r.RoundRect((width-w)*.5f,height-86*s,w,72*s,15*s,panel);
+        r.Label((width-r.MeasureText(who,23*s))*.5f,height-79*s,23*s,who,gold);
+        r.Label((width-r.MeasureText(info,18*s))*.5f,height-49*s,18*s,info,white);
     }
     if(emotes.open || console.open || paused) return;
     const float hit = std::clamp(hitConfirm / .15f, 0.f, 1.f);
     const float diameter = (38 + 9 * hit) * s;
     const float tint[] = {1, 1 - .18f * hit, 1 - .60f * hit, 1};
     if(!spectator) Icon(r, sights[weapon].cursor, width * .5f, height * .5f, diameter, diameter, tint);
+    else if(watch && watch->alive) Icon(r,sights[watch->weapon].cursor,width*.5f,height*.5f,diameter,diameter,tint);
+    else if(!watch && !chat.open) {
+        r.RoundRect(width*.5f-4*s,height*.5f-4*s,8*s,8*s,4*s,ink);
+        r.RoundRect(width*.5f-2.5f*s,height*.5f-2.5f*s,5*s,5*s,2.5f*s,white);
+    }
     if(messageTime > 0 && !message.empty())
     {
         const float alpha = std::clamp(messageTime * 3.5f, 0.f, 1.f);
         const float text[] = {1, .97f, .86f, alpha};
         const float size = 25 * s;
-        r.Label((width - r.MeasureText(message, size)) * .5f, height - ((spectator?86:61) - 7 * alpha) * s,
+        r.Label((width - r.MeasureText(message, size)) * .5f, height - ((spectator?130:61) - 7 * alpha) * s,
                 size, message, text, 1.7f * s);
     }
 }

@@ -1,5 +1,6 @@
 #include "../server/Controller.h"
 #include "Protocol.h"
+#include "PlayerText.h"
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
@@ -16,6 +17,7 @@ bool Verify(std::string_view p) { return p=="unit-test"; }
 
 struct State {
     int map{},type{},target{},yes{},no{},total{},choice{};
+    uint32_t ack{};
     float remaining{};
     std::string notice;
     Simulation game;
@@ -34,6 +36,7 @@ State Read(Controller &c,int id)
     std::getline(header,state.notice);
     wire::Reader reader{std::string_view(data).substr(end+1)};
     wire::Transfer(reader,state.game);
+    if(!reader.data.empty()) wire::PredictionState(reader,state.game,state.ack);
     CHECK(reader.data.empty());
     return state;
 }
@@ -46,6 +49,23 @@ void Advance(Controller &c,int ticks)
                 if(!c.Kicked(id)) c.Command(id,Idle);
         c.Tick();
     }
+}
+
+void Names()
+{
+    Controller c(Verify);
+    CHECK(c.Join()==1 && c.Join()==2);
+    c.Command(1,"name 0a");
+    CHECK(Read(c,1).notice.empty());
+    const auto nick=playertext::Encode("小明 1");
+    c.Command(1,"name "+nick);
+    CHECK(Read(c,1).notice=="names 1:"+nick);
+    CHECK(Read(c,2).notice.empty()); // Legacy viewer.
+    c.Command(2,"name 42");
+    CHECK(Read(c,1).notice=="names 1:"+nick+" 2:42");
+    CHECK(Read(c,2).notice=="names 1:"+nick+" 2:42");
+    c.Leave(1);
+    CHECK(Read(c,2).notice=="names 2:42");
 }
 
 void Privileges()
@@ -166,6 +186,36 @@ void ChatBroadcast()
     CHECK(frame.find('\n')<300 && frame.find("chat 1 "+std::string(240,'4'))!=frame.npos);
 }
 
+void PredictionAck()
+{
+    Controller c(Verify);
+    CHECK(c.Join()==1 && c.Join()==2);
+    const auto start=Read(c,1);
+    CHECK(!start.ack);
+    c.Command(1,"i 8 5 0 -1 0 0 6.75 1");
+    CHECK(!Read(c,1).ack); // Received, but not yet simulated.
+    c.Tick();
+    const auto moved=Read(c,1);
+    CHECK(moved.ack==1 && moved.game.player.x>start.game.player.x);
+    CHECK(moved.game.weapon==Hammer && !moved.game.Owns(Rifle));
+    CHECK(!Read(c,2).ack); // Legacy peers get unchanged snapshots.
+
+    c.Command(1,"i 320 0 0 -1 0 0 6.75 2");
+    c.Command(1,"i 0 0 0 -1 1 0 6.75 2"); // Duplicate.
+    c.Command(1,"i 0 0 0 -1 1 0 6.75 1"); // Stale.
+    c.Command(1,"i 0 0 0 -1 4 0 6.75 3"); // Invalid yaw.
+    CHECK(Read(c,1).ack==1);
+    c.Tick();
+    const auto jumped=Read(c,1);
+    CHECK(jumped.ack==2 && jumped.game.yaw==0 && !jumped.game.grounded);
+    CHECK(jumped.game.hook.Visible() && jumped.game.hook.travel>0);
+    CHECK(jumped.game.hook.direction.z<-.9f);
+    c.Command(1,"i 0 0 0 -1 0 0 6.75 3");
+    c.Command(1,"i 0 0 0 -1 0 0 6.75 4");
+    c.Tick();
+    CHECK(Read(c,1).ack==4);
+}
+
 void ControlsAndLimits()
 {
     Controller c(Verify);
@@ -201,8 +251,10 @@ void ControlsAndLimits()
 int main()
 {
     Privileges();
+    Names();
     Ballots();
     ChatBroadcast();
+    PredictionAck();
     ControlsAndLimits();
     std::puts("Room controller checks passed");
 }

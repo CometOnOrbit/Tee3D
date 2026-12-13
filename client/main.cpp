@@ -1,5 +1,6 @@
 #include "Game.h"
 #include "Preview.h"
+#include "Version.h"
 
 namespace tee {
 
@@ -12,9 +13,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 		LRESULT inputResult = 0;
 		if(gApp->input.HandleMessage(hwnd, msg, wp, lp, inputResult))
 			return inputResult;
-		if(hwnd == gApp->hwnd && gApp->r.ready &&
-			(msg == WM_KILLFOCUS || (msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE) ||
-			 (msg == WM_SIZE && wp == SIZE_MINIMIZED)))
+		if(hwnd == gApp->hwnd && gApp->r.ready && Input::SuspendsPlay(msg, wp))
 			gApp->SetPaused(true);
 	}
 
@@ -26,7 +25,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 			PostMessageW(hwnd, WM_CLOSE, 0, 0);
 		return 0;
 	case WM_SETCURSOR:
-		if(gApp && gApp->input.IsActive())
+		if(gApp && hwnd == gApp->hwnd && LOWORD(lp) == HTCLIENT && gApp->input.IsActive())
 		{
 			SetCursor(nullptr);
 			return TRUE;
@@ -79,7 +78,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 	RECT rect{0, 0, std::min(1440L, std::max(640L, work.right-work.left-60)),
 		std::min(900L, std::max(400L, work.bottom-work.top-86))};
 	AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
-	app.hwnd = CreateWindowExW(0, windowClass.lpszClassName, L"Tee 3D - Vanilla Combat Demo",
+	app.hwnd = CreateWindowExW(0, windowClass.lpszClassName, WindowTitle,
 		WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
 		rect.right - rect.left, rect.bottom - rect.top,
 		nullptr, nullptr, instance, nullptr);
@@ -101,8 +100,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 		return 2;
 	}
 
-	// Initialize before showing. WM_ACTIVATE will acquire relative mouse input
-	// on the first foreground transition and release it whenever focus is lost.
+	// Neither initializing input nor gaining focus should grab the pointer.
 	if(!app.input.Initialize(app.hwnd))
 	{
 		MessageBoxW(app.hwnd, L"Could not initialize mouse/keyboard input.", L"Tee 3D", MB_ICONERROR);
@@ -117,6 +115,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 	app.audio.SetMuted(app.muted);
 	ShowWindow(app.hwnd, show);
 	UpdateWindow(app.hwnd);
+	app.input.SetGameplayCapture(!app.paused);
 	app.UpdateCamera();
 
 	LARGE_INTEGER frequency{}, last{}, now{};
@@ -138,6 +137,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 		}
 		if(!running)
 			break;
+		if(!app.input.ReadyForFrame())
+			app.SetPaused(true);
 		if(IsIconic(app.hwnd))
 		{
 			WaitMessage();

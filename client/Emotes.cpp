@@ -85,7 +85,7 @@ void EmoteWheel::Draw(Renderer &r,const Simulation &game) const
         const float t=std::clamp(age/.14f,0.f,1.f);
         const float fade=std::min(1.f,remaining/.23f);
         const float size=s*(.54f+.46f*t+.16f*std::sin(PI*t))*fade;
-        const V3 center=game.player+Simulation::BodyOffset+game.renderOffset-r.eye;
+        const V3 center=game.player+Simulation::BodyOffset-r.eye;
         const float depth=std::max(.2f,Dot(center,r.cameraForward));
         const float pixels=r.height*.5f*r.proj.m[1][1]/depth;
         // Offset the bubble to the left of the reticle. In first person

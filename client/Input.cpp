@@ -17,8 +17,7 @@ bool Input::Initialize(HWND hwnd)
 
 	m_Hwnd = hwnd;
 	m_Initialized = true;
-	m_WantsCapture = true;
-	SetActive(IsWindowVisible(m_Hwnd) && GetForegroundWindow() == m_Hwnd);
+	m_WantsCapture = false;
 	return true;
 }
 
@@ -37,8 +36,33 @@ void Input::SetGameplayCapture(bool enabled)
 {
 	m_WantsCapture = enabled;
 	ResetInputs(); // No stale click, wheel notch or look delta across the menu.
-	SetActive(enabled && m_Hwnd && IsWindowVisible(m_Hwnd) &&
-		GetForegroundWindow() == m_Hwnd && !IsIconic(m_Hwnd));
+	SetActive(enabled);
+}
+
+bool Input::HasFocus() const
+{
+	return m_Initialized && GetForegroundWindow() == m_Hwnd && GetFocus() == m_Hwnd &&
+		GetActiveWindow() == m_Hwnd && IsWindowVisible(m_Hwnd) && !IsIconic(m_Hwnd);
+}
+
+bool Input::SuspendsPlay(UINT message, WPARAM wParam)
+{
+	return message == WM_KILLFOCUS || message == WM_CANCELMODE ||
+		message == WM_ENTERSIZEMOVE || message == WM_ENTERMENULOOP ||
+		(message == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE) ||
+		(message == WM_SIZE && wParam == SIZE_MINIMIZED) ||
+		((message == WM_ACTIVATEAPP || message == WM_SHOWWINDOW || message == WM_ENABLE) && !wParam);
+}
+
+bool Input::ReadyForFrame()
+{
+	// Activation messages can lag a foreground switch. Fail closed even when
+	// a notification was missed, or centering failed while the window was covered.
+	if(HasFocus() && (!m_WantsCapture || m_Active))
+		return true;
+	SetActive(false);
+	ResetInputs();
+	return false;
 }
 
 bool Input::RegisterRawMouse(bool enable)
@@ -69,7 +93,7 @@ bool Input::RegisterRawMouse(bool enable)
 
 void Input::SetActive(bool active)
 {
-	active = active && m_WantsCapture;
+	active = active && m_WantsCapture && HasFocus();
 	if(!m_Initialized || active == m_Active)
 		return;
 
@@ -78,66 +102,35 @@ void Input::SetActive(bool active)
 	if(m_Active)
 	{
 		RegisterRawMouse(true);
-
-		// ShowCursor is counter based, so remember every decrement and undo exactly
-		// those calls later instead of assuming the process started with a visible cursor.
-		m_CursorHideCalls = 0;
-		while(ShowCursor(FALSE) >= 0)
-			++m_CursorHideCalls;
-		++m_CursorHideCalls;
-
-		UpdateClipRect();
+		SetCursor(nullptr); // WM_SETCURSOR keeps it hidden only in our client area.
 		CenterCursor();
 	}
 	else
 	{
 		RegisterRawMouse(false);
-		if(m_ClipApplied)
-		{
-			ClipCursor(nullptr);
-			m_ClipApplied = false;
-		}
-		RestoreCursor();
 		// WM_SETCURSOR previously selected a null cursor. Make the system
 		// pointer visible immediately without waiting for another mouse move.
 		SetCursor(LoadCursorW(nullptr, IDC_ARROW));
 	}
 }
 
-void Input::UpdateClipRect()
-{
-	if(!m_Active || !m_Hwnd || !IsWindow(m_Hwnd))
-		return;
-
-	RECT rect{};
-	if(!GetClientRect(m_Hwnd, &rect) || IsRectEmpty(&rect))
-		return;
-
-	POINT topLeft{rect.left, rect.top};
-	POINT bottomRight{rect.right, rect.bottom};
-	if(!ClientToScreen(m_Hwnd, &topLeft) || !ClientToScreen(m_Hwnd, &bottomRight))
-		return;
-
-	RECT screenRect{topLeft.x, topLeft.y, bottomRight.x, bottomRight.y};
-	if(ClipCursor(&screenRect))
-		m_ClipApplied = true;
-}
-
 void Input::CenterCursor(InputFrame *frame)
 {
-	if(!m_Active || !m_Hwnd || !m_ClipApplied)
+	if(!m_Active)
 		return;
 
+	// Never use a desktop-wide clip. If the pointer leaves our client area
+	// or a popup covers it, stop immediately rather than warping it back.
 	RECT rect{};
-	if(!GetClientRect(m_Hwnd, &rect) || IsRectEmpty(&rect))
-		return;
-
-	POINT center{(rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2};
-	if(!ClientToScreen(m_Hwnd, &center))
-		return;
-
 	POINT cursor{};
-	if(!GetCursorPos(&cursor) || (cursor.x == center.x && cursor.y == center.y))
+	if(!HasFocus() || !GetCursorPos(&cursor) || WindowFromPoint(cursor) != m_Hwnd ||
+		!ScreenToClient(m_Hwnd, &cursor) || !GetClientRect(m_Hwnd, &rect) || !PtInRect(&rect, cursor))
+	{
+		SetActive(false);
+		return;
+	}
+	POINT center{(rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2};
+	if(cursor.x == center.x && cursor.y == center.y)
 		return;
 	// Absolute-only devices and a failed Raw Input registration can still
 	// use relative motion. Never add a second copy of the raw mouse delta.
@@ -146,16 +139,9 @@ void Input::CenterCursor(InputFrame *frame)
 		frame->mouseDx = cursor.x - center.x;
 		frame->mouseDy = cursor.y - center.y;
 	}
-	SetCursorPos(center.x, center.y);
-}
-
-void Input::RestoreCursor()
-{
-	while(m_CursorHideCalls > 0)
-	{
-		ShowCursor(TRUE);
-		--m_CursorHideCalls;
-	}
+	if(!ClientToScreen(m_Hwnd, &center) || WindowFromPoint(center) != m_Hwnd ||
+		!HasFocus() || !SetCursorPos(center.x, center.y))
+		SetActive(false);
 }
 
 void Input::ResetInputs()
@@ -215,38 +201,33 @@ bool Input::HandleMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
 	if(!m_Initialized || hwnd != m_Hwnd)
 		return false;
 
+	if(SuspendsPlay(message,wParam))
+	{
+		SetActive(false);
+		ResetInputs();
+		return false;
+	}
+
 	switch(message)
 	{
-	case WM_ACTIVATE:
-		if(LOWORD(wParam) == WA_INACTIVE) ResetInputs();
-		SetActive(LOWORD(wParam) != WA_INACTIVE && !IsIconic(m_Hwnd));
-		return false; // Let the host window process activation too.
-
-	case WM_MOVE:
-		UpdateClipRect();
-		CenterCursor();
-		return false;
-
-	case WM_SIZE:
-		if(wParam == SIZE_MINIMIZED)
-			SetActive(false);
-		else if(GetForegroundWindow() == m_Hwnd && !m_Active)
-			SetActive(true);
-		UpdateClipRect();
-		return false;
-
-	case WM_KILLFOCUS:
-		ResetInputs();
-		SetActive(false);
-		return false;
-
-	case WM_SETFOCUS:
-		if(GetForegroundWindow() == m_Hwnd && !IsIconic(m_Hwnd))
-			SetActive(true);
+	case WM_MOUSEMOVE:
+		// Keep up with high-DPI flicks even when rendering at a low frame rate.
+		// The fallback absolute path needs the original offset until ConsumeFrame.
+		if(m_Active && m_RawRegistered && !m_AbsoluteMouse)
+		{
+			RECT rect{};
+			POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+			if(GetClientRect(m_Hwnd, &rect))
+			{
+				InflateRect(&rect, -rect.right/4, -rect.bottom/4);
+				if(!PtInRect(&rect, point))
+					CenterCursor();
+			}
+		}
 		return false;
 
 	case WM_INPUT:
-		if(m_Active && m_RawRegistered)
+		if(IsActive() && m_RawRegistered)
 		{
 			RAWINPUT raw{};
 			UINT size = sizeof(raw);
@@ -302,7 +283,7 @@ bool Input::HandleMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
 	case WM_XBUTTONDOWN: SetMouseButton(GET_XBUTTON_WPARAM(wParam) == XBUTTON1 ? 3 : 4, true); return true;
 	case WM_XBUTTONUP: SetMouseButton(GET_XBUTTON_WPARAM(wParam) == XBUTTON1 ? 3 : 4, false); return true;
 	case WM_MOUSEWHEEL:
-		if(m_Active || GetForegroundWindow()==m_Hwnd)
+		if(HasFocus())
 		{
 			m_Wheel += GET_WHEEL_DELTA_WPARAM(wParam);
 			return true;
@@ -316,6 +297,8 @@ bool Input::HandleMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
 InputFrame Input::ConsumeFrame()
 {
 	InputFrame frame{};
+	if(!ReadyForFrame())
+		return frame;
 	frame.text.swap(m_Text);
 	frame.keysDown = m_KeysDown;
 	frame.keysPressed = m_KeysPressed;
@@ -327,8 +310,12 @@ InputFrame Input::ConsumeFrame()
 	frame.mouseDy = m_MouseDy;
 	frame.wheel = m_Wheel;
 	if(m_Active)
+	{
 		CenterCursor(&frame);
-	else if(m_Hwnd && GetForegroundWindow() == m_Hwnd)
+		if(!m_Active)
+			return {};
+	}
+	else
 	{
 		// Hit-test the point of the click, not a later hover position.
 		POINT point = m_Click;

@@ -17,6 +17,7 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     };
     auto reset = [&] {
         app.InitWorld();
+        app.GrantAll(); // Exercise all props in the non-interactive gallery.
         app.time = .4f;
         app.UpdateCamera();
     };
@@ -151,6 +152,9 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     app.pitch=.82f;
     app.UpdateInput(1.f/120);
     CAPTURE(shot("look-high.png"));
+    app.pitch=.62f;
+    app.UpdateCamera();
+    CAPTURE(shot("fade.png"));
     app.pitch=-PI/2;
     app.UpdateInput(1.f/120);
     CAPTURE(shot("feet.png"));
@@ -192,6 +196,10 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     CAPTURE(shot("dm1-depth.png",false));
     app.UpdateCamera();
     app.SetPaused(true);
+    app.profile.Edit();
+    CAPTURE(shot("first-run.png"));
+    app.profile.open=false;
+    app.profile.name="星河";
     CAPTURE(shot("dm1-esc.png"));
     app.menu.page=Menu::Vote;
     app.menu.category=1;
@@ -204,6 +212,14 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     app.menu.page=Menu::Settings;
     CAPTURE(shot("settings.png"));
     app.SetPaused(false);
+    CAPTURE(shot("dm1-names.png"));
+    app.SetSpectator(true);
+    app.following=0;
+    app.followFirst=true;
+    app.UpdateCamera();
+    CAPTURE(shot("spectate.png"));
+    app.SetSpectator(false);
+    app.followFirst=false;
     CAPTURE(app.r.Resize(1280,720));
     app.StartVote(Proposal::Map,0);
     CAPTURE(shot("vote.png"));

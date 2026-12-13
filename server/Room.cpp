@@ -41,11 +41,9 @@ Bot Avatar(const Room::Seat &seat,int peer,bool local)
     b.velocity=s.velocity;
     b.yaw=s.yaw;
     b.pitch=s.pitch;
-    b.color=(peer-1)&1;
     b.weapon=Weapon(s.weapon);
-    // HitBot sees the entire effective pool. CommitView then spends the
-    // armor first, using the same order as Simulation::TakeDamage.
-    b.health=s.health+s.armor;
+    b.health=s.health;
+    b.armor=s.armor;
     b.hitFlash=s.hurtFlash;
     b.spawnFlash=seat.spawnFlash;
     b.attackAge=s.attackAge;
@@ -157,7 +155,7 @@ void Room::Give(int id)
     Simulation &s=seats[id].game;
     if(s.spectator || s.respawn>0) return;
     s.health=s.armor=10;
-    for(int &n:s.ammo) if(n>=0) n=10;
+    s.GrantAll();
 }
 
 void Room::Respawn(int id)
@@ -198,10 +196,10 @@ void Room::CommitView(int id)
         target.player=b.pos;
         target.velocity=b.velocity;
         target.grounded=b.velocity.y<=0 && target.arena.Grounded(b.pos);
-        if(b.health>=target.health+target.armor) continue;
+        if(b.health>=target.health && b.armor>=target.armor) continue;
         target.hurtFlash=.18f;
-        target.armor=std::max(0.f,b.health-target.health);
-        target.health=std::min(target.health,b.health);
+        target.armor=b.armor;
+        target.health=b.health;
         if(!b.alive) {
             target.respawn=2.2f;
             target.hook={};

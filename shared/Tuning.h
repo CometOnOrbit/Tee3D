@@ -31,6 +31,7 @@ constexpr float BlastRadius = 135 * UnitsPerPixel;
 constexpr float BlastCore = 48 * UnitsPerPixel;
 constexpr float BlastImpulse = 12 * SpeedUnit;
 constexpr float LaserTravel = 800 * UnitsPerPixel;
+constexpr float LaserDamage = 5;
 constexpr float BounceTime = .15f;
 constexpr float BeamFade = .23f;
 constexpr float BurstTime = .9f;

@@ -40,6 +40,7 @@ struct Bot {
     bool hammerFromLeft{},hooking{};
     V3 hookPoint{};
     int emote{-1};
+    float armor{}; // Authority-only proxy state, not part of the snapshot.
 };
 
 struct Projectile {

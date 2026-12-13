@@ -17,6 +17,10 @@ void App::DrawScene(bool hud)
     for(const Bot &bot : bots) {
         if(!bot.alive) continue;
         if(spectator && followFirst && following>=0 && &bot==&bots[following]) continue;
+        if(spectator && following>=0 && &bot==&bots[following]) {
+            if(bodyOpacity<.01f) continue;
+            r.ActorOpacity(bodyOpacity);
+        }
         // When the camera is outside the player, a target *behind* them
         // may lie directly on the sightline. Fade only that occluder,
         // never a character in front of the player or in a side replay.
@@ -43,7 +47,7 @@ void App::DrawScene(bool hud)
         target.phase=bot.stride;
         target.hooking=bot.hooking;
         target.hookPoint=bot.hookPoint;
-        target.team = bot.color;
+        // This is free-for-all: a seat index isn't a team.
         target.held = bot.weapon;
         target.hurt = bot.hitFlash/.15f;
         target.spawn = bot.spawnFlash/.4f;
@@ -70,15 +74,31 @@ void App::DrawScene(bool hud)
     local.firstPerson = firstPerson;
     if(!spectator && !firstPerson && respawn<=0 && bodyOpacity>.01f) {
         if(LenSq(camEye-r.eye)<.0001f) {
-            local.at+=renderOffset;
             r.ActorOpacity(bodyOpacity);
         }
         DrawActor(r,local);
         r.ActorOpacity(1);
     }
+    const bool observed=spectator && followFirst && following>=0 && following<int(bots.size())
+        && bots[following].alive;
+    if(observed) {
+        const auto &b=bots[following];
+        local.at=b.pos;
+        local.heading=b.yaw;
+        local.look=aimDir;
+        local.velocity=b.velocity;
+        local.phase=b.stride;
+        local.attackAge=b.attackAge;
+        local.hammerFromLeft=b.hammerFromLeft;
+        local.held=b.weapon;
+        local.hooking=b.hooking;
+        local.hookPoint=b.hookPoint;
+        local.firstPerson=true;
+        DrawHook(r,local);
+    }
     if(!spectator && respawn<=0) DrawHook(r,local);
     DrawEffects(r,*this);
-    if(!spectator && firstPerson && respawn<=0) {
+    if(observed || (!spectator && firstPerson && respawn<=0)) {
         // Draw the same solid props in eye space without clipping them into
         // the floor or a target when the player walks up close.
         r.ClearDepth();
@@ -86,12 +106,14 @@ void App::DrawScene(bool hud)
     }
 
     if(hud && !paused) {
+        if(!console.open && !scoreboard && !emotes.open) DrawNameplates();
         DrawHUD();
         DrawVote();
         if(!console.open && !scoreboard) emotes.Draw(r,*this);
         if(!console.open && !scoreboard) chat.Draw(r);
     }
-    if(console.open) console.Draw(*this);
+    if(profile.open) profile.Draw(*this);
+    else if(console.open) console.Draw(*this);
     else if(paused) DrawPause();
     r.FlushUI();
 }
