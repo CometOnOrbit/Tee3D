@@ -1,8 +1,5 @@
 #include "Input.h"
 
-#include <algorithm>
-#include <cstddef>
-#include <vector>
 #include <windowsx.h>
 
 Input::~Input()
@@ -20,6 +17,7 @@ bool Input::Initialize(HWND hwnd)
 
 	m_Hwnd = hwnd;
 	m_Initialized = true;
+	m_WantsCapture = true;
 	SetActive(IsWindowVisible(m_Hwnd) && GetForegroundWindow() == m_Hwnd);
 	return true;
 }
@@ -32,7 +30,15 @@ void Input::Shutdown()
 	SetActive(false);
 	m_Hwnd = nullptr;
 	m_Initialized = false;
-	ReleaseHeldInputs();
+	ResetInputs();
+}
+
+void Input::SetGameplayCapture(bool enabled)
+{
+	m_WantsCapture = enabled;
+	ResetInputs(); // No stale click, wheel notch or look delta across the menu.
+	SetActive(enabled && m_Hwnd && IsWindowVisible(m_Hwnd) &&
+		GetForegroundWindow() == m_Hwnd && !IsIconic(m_Hwnd));
 }
 
 bool Input::RegisterRawMouse(bool enable)
@@ -63,9 +69,11 @@ bool Input::RegisterRawMouse(bool enable)
 
 void Input::SetActive(bool active)
 {
+	active = active && m_WantsCapture;
 	if(!m_Initialized || active == m_Active)
 		return;
 
+	ResetInputs();
 	m_Active = active;
 	if(m_Active)
 	{
@@ -90,7 +98,9 @@ void Input::SetActive(bool active)
 			m_ClipApplied = false;
 		}
 		RestoreCursor();
-		ReleaseHeldInputs();
+		// WM_SETCURSOR previously selected a null cursor. Make the system
+		// pointer visible immediately without waiting for another mouse move.
+		SetCursor(LoadCursorW(nullptr, IDC_ARROW));
 	}
 }
 
@@ -100,7 +110,7 @@ void Input::UpdateClipRect()
 		return;
 
 	RECT rect{};
-	if(!GetClientRect(m_Hwnd, &rect))
+	if(!GetClientRect(m_Hwnd, &rect) || IsRectEmpty(&rect))
 		return;
 
 	POINT topLeft{rect.left, rect.top};
@@ -113,13 +123,13 @@ void Input::UpdateClipRect()
 		m_ClipApplied = true;
 }
 
-void Input::CenterCursor()
+void Input::CenterCursor(InputFrame *frame)
 {
 	if(!m_Active || !m_Hwnd || !m_ClipApplied)
 		return;
 
 	RECT rect{};
-	if(!GetClientRect(m_Hwnd, &rect))
+	if(!GetClientRect(m_Hwnd, &rect) || IsRectEmpty(&rect))
 		return;
 
 	POINT center{(rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2};
@@ -127,8 +137,16 @@ void Input::CenterCursor()
 		return;
 
 	POINT cursor{};
-	if(GetCursorPos(&cursor) && (cursor.x != center.x || cursor.y != center.y))
-		SetCursorPos(center.x, center.y);
+	if(!GetCursorPos(&cursor) || (cursor.x == center.x && cursor.y == center.y))
+		return;
+	// Absolute-only devices and a failed Raw Input registration can still
+	// use relative motion. Never add a second copy of the raw mouse delta.
+	if(frame && (!m_RawRegistered || m_AbsoluteMouse) && !frame->mouseDx && !frame->mouseDy)
+	{
+		frame->mouseDx = cursor.x - center.x;
+		frame->mouseDy = cursor.y - center.y;
+	}
+	SetCursorPos(center.x, center.y);
 }
 
 void Input::RestoreCursor()
@@ -140,20 +158,16 @@ void Input::RestoreCursor()
 	}
 }
 
-void Input::ReleaseHeldInputs()
+void Input::ResetInputs()
 {
-	for(size_t i = 0; i < m_KeysDown.size(); ++i)
-	{
-		if(m_KeysDown[i])
-			m_KeysReleased[i] = true;
-		m_KeysDown[i] = false;
-	}
-	for(size_t i = 0; i < m_MouseDown.size(); ++i)
-	{
-		if(m_MouseDown[i])
-			m_MouseReleased[i] = true;
-		m_MouseDown[i] = false;
-	}
+	m_KeysDown.fill(false);
+	m_KeysPressed.fill(false);
+	m_KeysReleased.fill(false);
+	m_MouseDown.fill(false);
+	m_MousePressed.fill(false);
+	m_MouseReleased.fill(false);
+	m_MouseDx = m_MouseDy = m_Wheel = 0;
+	m_AbsoluteMouse = false;
 }
 
 void Input::SetKey(UINT key, bool down, bool repeated)
@@ -164,8 +178,9 @@ void Input::SetKey(UINT key, bool down, bool repeated)
 	const bool wasDown = m_KeysDown[key];
 	if(down)
 	{
+		if(repeated) return;
 		m_KeysDown[key] = true;
-		if(!wasDown && !repeated)
+		if(!wasDown)
 			m_KeysPressed[key] = true;
 	}
 	else
@@ -197,8 +212,14 @@ bool Input::HandleMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
 	switch(message)
 	{
 	case WM_ACTIVATE:
+		if(LOWORD(wParam) == WA_INACTIVE) ResetInputs();
 		SetActive(LOWORD(wParam) != WA_INACTIVE && !IsIconic(m_Hwnd));
 		return false; // Let the host window process activation too.
+
+	case WM_MOVE:
+		UpdateClipRect();
+		CenterCursor();
+		return false;
 
 	case WM_SIZE:
 		if(wParam == SIZE_MINIMIZED)
@@ -209,6 +230,7 @@ bool Input::HandleMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
 		return false;
 
 	case WM_KILLFOCUS:
+		ResetInputs();
 		SetActive(false);
 		return false;
 
@@ -220,18 +242,17 @@ bool Input::HandleMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
 	case WM_INPUT:
 		if(m_Active && m_RawRegistered)
 		{
-			UINT size = 0;
-			if(GetRawInputData(reinterpret_cast<HRAWINPUT>(lParam), RID_INPUT, nullptr, &size, sizeof(RAWINPUTHEADER)) == 0 && size >= sizeof(RAWINPUTHEADER))
+			RAWINPUT raw{};
+			UINT size = sizeof(raw);
+			const UINT bytes = GetRawInputData(reinterpret_cast<HRAWINPUT>(lParam), RID_INPUT,
+				&raw, &size, sizeof(RAWINPUTHEADER));
+			if(bytes != UINT(-1) && raw.header.dwType == RIM_TYPEMOUSE)
 			{
-				std::vector<std::byte> storage(size);
-				if(GetRawInputData(reinterpret_cast<HRAWINPUT>(lParam), RID_INPUT, storage.data(), &size, sizeof(RAWINPUTHEADER)) == size)
+				m_AbsoluteMouse = (raw.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) != 0;
+				if(!m_AbsoluteMouse)
 				{
-					const RAWINPUT *raw = reinterpret_cast<const RAWINPUT *>(storage.data());
-					if(raw->header.dwType == RIM_TYPEMOUSE && !(raw->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE))
-					{
-						m_MouseDx += raw->data.mouse.lLastX;
-						m_MouseDy += raw->data.mouse.lLastY;
-					}
+					m_MouseDx += raw.data.mouse.lLastX;
+					m_MouseDy += raw.data.mouse.lLastY;
 				}
 			}
 		}
@@ -255,7 +276,10 @@ bool Input::HandleMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
 		SetKey(static_cast<UINT>(wParam), false, false);
 		return false;
 
-	case WM_LBUTTONDOWN: SetMouseButton(0, true); return true;
+	case WM_LBUTTONDOWN:
+		m_Click = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+		SetMouseButton(0, true);
+		return true;
 	case WM_LBUTTONUP: SetMouseButton(0, false); return true;
 	case WM_RBUTTONDOWN: SetMouseButton(1, true); return true;
 	case WM_RBUTTONUP: SetMouseButton(1, false); return true;
@@ -287,6 +311,18 @@ InputFrame Input::ConsumeFrame()
 	frame.mouseDx = m_MouseDx;
 	frame.mouseDy = m_MouseDy;
 	frame.wheel = m_Wheel;
+	if(m_Active)
+		CenterCursor(&frame);
+	else if(m_Hwnd && GetForegroundWindow() == m_Hwnd)
+	{
+		// Hit-test the point of the click, not a later hover position.
+		POINT point = m_Click;
+		if(frame.mousePressed[0] || (GetCursorPos(&point) && ScreenToClient(m_Hwnd, &point)))
+		{
+			frame.cursorX = point.x;
+			frame.cursorY = point.y;
+		}
+	}
 
 	m_KeysPressed.fill(false);
 	m_KeysReleased.fill(false);
@@ -295,6 +331,5 @@ InputFrame Input::ConsumeFrame()
 	m_MouseDx = 0;
 	m_MouseDy = 0;
 	m_Wheel = 0;
-	CenterCursor();
 	return frame;
 }

@@ -16,6 +16,7 @@ struct InputFrame
 	std::array<bool, 5> mouseReleased{};
 	int mouseDx{};
 	int mouseDy{};
+	int cursorX{-1}, cursorY{-1}; // Client coordinates in menu mode.
 	int wheel{}; // Raw WHEEL_DELTA units: +120 per notch up.
 };
 
@@ -32,7 +33,7 @@ struct InputFrame
 //   4. On shutdown call Shutdown().
 //
 // WM_ACTIVATE is handled internally: the cursor is hidden/clipped and raw mouse
-// input is registered while the game window is active, and restored on focus loss.
+// input is registered only in focused gameplay. Menus use the system cursor.
 // The module reports input only; it never changes camera or gameplay state.
 class Input final
 {
@@ -44,6 +45,7 @@ public:
 
 	bool Initialize(HWND hwnd);
 	void Shutdown();
+	void SetGameplayCapture(bool enabled);
 
 	// Returns true when the message has been fully handled. WM_INPUT is passed to
 	// DefWindowProc internally after reading its payload, as required by Win32.
@@ -58,17 +60,20 @@ private:
 	void SetActive(bool active);
 	bool RegisterRawMouse(bool enable);
 	void UpdateClipRect();
-	void CenterCursor();
+	void CenterCursor(InputFrame *frame = nullptr);
 	void RestoreCursor();
-	void ReleaseHeldInputs();
+	void ResetInputs();
 	void SetKey(UINT key, bool down, bool repeated);
 	void SetMouseButton(int index, bool down);
 
 	HWND m_Hwnd{};
 	bool m_Initialized{};
 	bool m_Active{};
+	bool m_WantsCapture{true};
 	bool m_RawRegistered{};
+	bool m_AbsoluteMouse{};
 	bool m_ClipApplied{};
+	POINT m_Click{};
 	int m_CursorHideCalls{};
 	std::array<bool, 256> m_KeysDown{};
 	std::array<bool, 256> m_KeysPressed{};

@@ -10,8 +10,11 @@ void App::UpdateCamera()
 
 void App::UpdateInput(float dt)
 {
-    if(inputFrame.keysPressed[VK_ESCAPE] && hwnd)
-        PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    // Skip the transition frame too: a click on Resume must never reach play.
+    if(paused || inputFrame.keysPressed[VK_ESCAPE]) {
+        UpdatePause();
+        return;
+    }
     Step(dt);
     r.View(camEye, camTarget);
 }

@@ -12,6 +12,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 		LRESULT inputResult = 0;
 		if(gApp->input.HandleMessage(hwnd, msg, wp, lp, inputResult))
 			return inputResult;
+		if(hwnd == gApp->hwnd && gApp->r.ready &&
+			(msg == WM_KILLFOCUS || (msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE) ||
+			 (msg == WM_SIZE && wp == SIZE_MINIMIZED)))
+			gApp->SetPaused(true);
 	}
 
 	switch(msg)
@@ -29,6 +33,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 		}
 		break;
 	case WM_CLOSE:
+		if(gApp) gApp->input.Shutdown();
 		DestroyWindow(hwnd);
 		return 0;
 	case WM_DESTROY:

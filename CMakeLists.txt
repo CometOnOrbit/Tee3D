@@ -39,10 +39,16 @@ add_library(tee_renderer STATIC
     src/assets/AssetPack.cpp
 )
 target_link_libraries(tee_renderer PUBLIC d3d11 dxgi d3dcompiler windowscodecs ole32 gdi32 user32)
+if(BUILD_TESTING)
+    add_executable(pause_tests tests/PauseTests.cpp src/Pause.cpp src/Input.cpp src/Game.cpp)
+    target_link_libraries(pause_tests PRIVATE tee_simulation tee_renderer)
+    add_test(NAME pause COMMAND pause_tests)
+endif()
 
 add_executable(tee3d WIN32
     src/main.cpp
     src/Game.cpp
+    src/Pause.cpp
     src/Scene.cpp
     src/TeeRenderer.cpp
     src/Props.cpp

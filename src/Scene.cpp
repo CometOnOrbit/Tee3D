@@ -54,6 +54,7 @@ void App::DrawScene(bool hud)
     }
 
     if(hud) DrawHUD();
+    if(paused) DrawPause();
     r.FlushUI();
 }
 

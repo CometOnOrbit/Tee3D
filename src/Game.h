@@ -9,7 +9,11 @@ struct App : Simulation {
     HWND hwnd{};
     Renderer r;
     Input input;
+    bool paused{};
 
+    void SetPaused(bool value);
+    void UpdatePause();
+    void DrawPause();
     void UpdateCamera();
     void UpdateInput(float dt);
     void DrawScene(bool hud = true);

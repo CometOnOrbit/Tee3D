@@ -25,6 +25,11 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     if(FAILED(hr) || !full) return hr;
 
 #define CAPTURE(call) do { hr=(call); if(FAILED(hr)) return hr; } while(false)
+    app.inputFrame.keysPressed[VK_ESCAPE]=true;
+    app.UpdateInput(1.f/120);
+    CAPTURE(shot("pause.png"));
+    app.inputFrame.keysPressed[VK_ESCAPE]=true;
+    app.UpdateInput(1.f/120);
     CAPTURE(app.r.Resize(1280,720));
     app.bots.clear();
     app.pickups.clear();
