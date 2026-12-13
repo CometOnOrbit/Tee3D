@@ -1,5 +1,6 @@
 #include "../src/Simulation.h"
 #include "../src/Tuning.h"
+#include "../src/Motion.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -261,6 +262,41 @@ void MovementResponse()
     }
 }
 
+void HammerMotion()
+{
+    for(bool fp : {false,true}) {
+        const auto idle=motion::SampleHammer(0,0,fp);
+        const auto end=motion::SampleHammer(motion::SwingTime,0,fp);
+        CHECK(std::abs(idle.palm.x+end.palm.x)<.0001f);
+        CHECK(std::abs(idle.Head().x+end.Head().x)<.0001f);
+        V3 last=idle.Head();
+        for(int i=0;i<=320;++i) {
+            const auto pose=motion::SampleHammer(.001f*i,0,fp);
+            CHECK(std::abs(Dot(pose.axis,pose.across))<.001f);
+            CHECK(std::abs(Len(pose.across)-1.f)<.001f);
+            CHECK(Len(pose.Head()-last)<.12f);
+            last=pose.Head();
+            if(!fp) {
+                CHECK(Len(pose.Head())>1.24f);
+                CHECK(pose.Tail().y>-.98f);
+            }
+        }
+    }
+    Simulation s;
+    s.InitWorld();
+    s.player=s.bots[0].pos+V3{0,0,2.3f};
+    s.SyncCamera();
+    s.Fire();
+    CHECK(s.hammerFromLeft && s.bots[0].health==10);
+    s.Step(.10f);
+    CHECK(s.bots[0].health==10);
+    s.Step(.03f);
+    CHECK(s.bots[0].health==7 && s.bots[0].pos.y>0);
+    for(int j=0;j<40;++j) s.Step(Tick);
+    s.Fire();
+    CHECK(!s.hammerFromLeft);
+}
+
 void CloseRangeAndPickups()
 {
     Simulation s;
@@ -317,6 +353,7 @@ int main()
     KeepCharacterOnScreen();
     HookStages();
     MovementResponse();
+    HammerMotion();
     CloseRangeAndPickups();
     std::puts("Simulation checks passed");
 }

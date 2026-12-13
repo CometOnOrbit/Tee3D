@@ -32,6 +32,16 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     CAPTURE(shot("front.png",false));
     app.r.View({-4.34f,1.69f,-2.55f},{0,1.12f,0});
     CAPTURE(shot("side.png",false));
+    for(int k=0;k<2;++k) {
+        app.Fire();
+        for(const char* pose:{"wind","sweep","follow"}) {
+            for(int i=0;i<8;++i) app.UpdateInput(1.f/120);
+            app.r.View({1.44f,2.22f,6.22f},{0,1.14f,0});
+            const std::string file=std::string(pose)+std::to_string(k)+".png";
+            CAPTURE(shot(file.c_str(),false));
+        }
+        for(int i=0;i<25;++i) app.UpdateInput(1.f/120);
+    }
 
     reset();
     app.inputFrame.keysPressed[VK_F5] = true;

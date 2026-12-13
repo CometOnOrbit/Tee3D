@@ -1,4 +1,5 @@
 #include "Simulation.h"
+#include "Motion.h"
 
 namespace tee {
 namespace {
@@ -53,6 +54,7 @@ void Simulation::SpawnPlayer()
     health = 10;
     armor = respawn = stride = fireCooldown = recharge = 0;
     attackAge = 100;
+    hammerFromLeft = false;
     weapon = Hammer;
     ammo = {-1, 10, 5, 5, 5};
     grounded = doubleJump = true;
@@ -62,6 +64,9 @@ void Simulation::SpawnPlayer()
 void Simulation::UpdateTimers(float dt)
 {
     time += dt;
+    if(weapon==Hammer && respawn<=0 && attackAge<motion::StrikeTime &&
+       attackAge+dt>=motion::StrikeTime)
+        HammerImpact();
     attackAge = std::min(100.f, attackAge + dt);
     Countdown(messageTime, dt);
     Countdown(fireCooldown, dt);

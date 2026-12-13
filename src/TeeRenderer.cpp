@@ -1,5 +1,6 @@
 #include "Art.h"
 #include "Tuning.h"
+#include "Motion.h"
 
 namespace tee::art {
 namespace {
@@ -57,7 +58,12 @@ void DrawActor(Renderer &r, const Actor &actor)
     const float speed = std::min(1.f,std::hypot(actor.velocity.x,actor.velocity.z)/tuning::GroundSpeed);
     const float gait = actor.airborne ? 0.f : speed*.065f*std::abs(std::cos(actor.phase));
     const float returnBounce = .15f*actor.spawn*std::sin((1-actor.spawn)*PI*2);
-    const V3 body = actor.at+Simulation::BodyOffset+Up*(gait-returnBounce);
+    const bool swinging = actor.held==Hammer && actor.attackAge < motion::SwingTime;
+    const float cycle=swinging ? actor.attackAge/motion::SwingTime : 0.f;
+    const float sign = actor.hammerFromLeft ? 1.f : -1.f;
+    const float follow=std::sin(cycle*2*PI)*std::sin(cycle*PI);
+    const V3 body = actor.at+Simulation::BodyOffset+Up*(gait-returnBounce)
+                    -side*(sign*follow*.10f) + front*(.136f*std::sin(cycle*PI));
     const float hit = std::clamp(actor.hurt*1.6f,0.f,1.f);
     colors.body = Mix(colors.body,{},hit*.78f);
     colors.feet = Mix(colors.feet,{},hit*.53f);
@@ -73,8 +79,11 @@ void DrawActor(Renderer &r, const Actor &actor)
     V3 freeHand = body-side*.779f+front*.17f-Up*.185f;
     if(actor.hooking)
         freeHand = HookHand(actor);
-    else if(actor.held==Hammer)
-        freeHand = body+side*.775f+front*.14f-Up*.197f;
+    else if(actor.held==Hammer) {
+        const float travel=swinging ? std::clamp((cycle-.37f)*2.7f,0.f,1.f) : 1.f;
+        freeHand=body+side*(sign*.779f*std::cos(travel*PI))+
+                 front*(.14f+.66f*std::sin(travel*PI))-Up*.197f;
+    }
     Oval(r,freeHand,{.368f,.337f,.394f},colors.hands,.039f);
     DrawHeldItem(r,actor,body,colors.hands);
 }

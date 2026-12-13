@@ -3,45 +3,6 @@
 namespace tee::art {
 namespace {
 
-void Mallet(Renderer &r, const Actor &actor, V3 center, Color hand)
-{
-    const bool fp = actor.firstPerson;
-    const V3 forward = fp ? r.cameraForward : V3{std::sin(actor.heading),0,-std::cos(actor.heading)};
-    const V3 right = fp ? r.cameraRight : Cross(forward,Up);
-    const V3 up = fp ? r.cameraUp : Up;
-    const float scale = fp ? .31f : 1.f;
-    const float fraction = std::min(1.f,actor.attackAge/.32f);
-    const float swing = std::pow(std::sin(fraction*PI),2.f);
-    const float wind = std::sin(fraction*2*PI)*swing;
-
-    // The uploaded front sketch has the head above the character's right
-    // shoulder and the handle peeking out by the opposite foot. Build this
-    // diagonal in the character frame, not in screen space.
-    V3 pivot = center - forward*.81f + up*.068f;
-    V3 axis = Normalize(right*.712f + up*(.73f+.11f*actor.look.y) + forward*.145f);
-    V3 across = Normalize(right*.73f - up*.712f + forward*.22f);
-    if(fp) {
-        pivot = r.eye+forward*.91f + right*.455f - up*.395f;
-        axis = Normalize(-right*.40f + up*.91f + forward*.16f);
-        across = Normalize(right*.9f + up*.4f + forward*.28f);
-        pivot += (-right*.22f - up*.12f + forward*.17f)*swing;
-        axis = Normalize(Lerp(axis,forward*1.25f-right*.42f-up*.08f,swing));
-    } else {
-        pivot = Lerp(pivot,center+forward*.80f+right*.82f-up*.105f,swing) +
-                right*(std::sin(swing*PI)*.82f) + up*(wind*.22f);
-        axis = Normalize(Lerp(axis,actor.look-up*.15f,swing)+up*(wind*.61f));
-    }
-    across = Normalize(across-axis*Dot(across,axis));
-    const V3 head = pivot+axis*(scale*.986f);
-    const V3 tail = pivot-axis*(scale*1.089f);
-    const V3 palm = pivot-axis*(scale*.70f);
-    Rod(r,tail,head,scale*.161f,Color::Hex(0x99612c),scale*.027f,Paint::Handle);
-    const M4 wood = Mul(Mul(Scale(.776f*scale,.776f*scale,1.241f*scale),
-                            AlignZ(across)),Translate(head));
-    r.Draw(r.drum,wood,Color::Hex(0xb87b38),scale*.044f,Paint::Bark);
-    Oval(r,palm,V3{.393f,.37f,.388f}*scale,hand,scale*.038f);
-}
-
 // The silhouettes and paint accents of the four ranged items are built out
 // of rounded, inked solids. All dimensions use the same art-space basis; the
 // view model is just a smaller copy seen from the other side.
@@ -117,19 +78,19 @@ struct Toy {
 void DrawHeldItem(Renderer &r, const Actor &actor, V3 center, Color hand)
 {
     if(actor.held==Hammer) {
-        Mallet(r,actor,center,hand);
+        DrawMallet(r,actor,center,hand);
         return;
     }
     const bool fp = actor.firstPerson;
     const float kick = std::max(0.f,1-actor.attackAge/.165f);
-    const float s = fp ? .475f : 1;
+    const float s = fp ? .352f : 1;
     const V3 across = fp ? r.cameraRight : V3{std::cos(actor.heading),0,std::sin(actor.heading)};
     V3 ahead = fp ? Normalize(r.cameraForward-r.cameraRight*.175f+r.cameraUp*.11f) : actor.look;
     V3 vertical = Normalize(Cross(across,ahead));
     V3 right = Cross(ahead,vertical);
     const float nose = actor.held==Gun ? .64f : .88f;
-    V3 mount = fp ? r.eye+r.cameraForward*.76f+across*.325f-r.cameraUp*.258f :
-        center+right*.864f+ahead*(1.19f-nose)-Up*.118f;
+    V3 mount = fp ? r.eye+r.cameraForward*.804f+across*.353f-r.cameraUp*.267f :
+        center+right*.945f+ahead*(1.19f-nose)-Up*.118f;
     mount += (-ahead*.13f+vertical*.055f)*(kick*s);
     ahead = Normalize(ahead+vertical*(kick*.17f));
     vertical = Cross(right,ahead);
@@ -168,7 +129,7 @@ void DrawPickups(Renderer &r, const Simulation &game)
         const float phase = game.time*2.36f+p.pos.x*.86f;
         V3 at = p.pos+Up*(.782f+.072f*std::sin(phase));
         const float distance = Dot(at-r.eye,r.cameraForward);
-        if(distance < .75f) continue;
+        if(distance < .75f || (game.firstPerson && distance < 1.48f)) continue;
         const char *name = prop ? names[p.weapon] :
             (p.type==PickupType::HealthItem ? "pickup_health" : "pickup_armor");
         const auto &rect = tee3d::assets::FindSprite(name)->packed;

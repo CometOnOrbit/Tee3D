@@ -20,6 +20,7 @@ struct Simulation {
 
     float health{10}, armor{}, fireCooldown{}, hurtFlash{}, respawn{};
     float attackAge{100}, hitConfirm{}, stride{};
+    bool hammerFromLeft{};
     int kills{}, weapon{Hammer};
     std::array<int, WeaponCount> ammo{-1, 10, 5, 5, 5};
     HookLine hook;
@@ -71,6 +72,7 @@ private:
     void HitBot(int index, float damage, V3 point);
     void TakeDamage(float amount);
     void Explode(V3 at);
+    void HammerImpact();
 };
 
 } // namespace tee

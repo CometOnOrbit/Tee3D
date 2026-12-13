@@ -15,6 +15,7 @@ add_library(tee_simulation STATIC
     src/Hook.cpp
     src/TargetPhysics.cpp
     src/Movement.cpp
+    src/Motion.cpp
     src/Simulation.cpp
     src/SimulationCombat.cpp
 )
@@ -40,6 +41,7 @@ add_executable(tee3d WIN32
     src/Scene.cpp
     src/TeeRenderer.cpp
     src/Props.cpp
+    src/Mallet.cpp
     src/Effects.cpp
     src/HookRenderer.cpp
     src/Preview.cpp

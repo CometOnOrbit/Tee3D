@@ -20,7 +20,7 @@ struct Actor {
     float heading{}, phase{}, attackAge{100}, hurt{}, spawn{}, clock{};
     Weapon held{Hammer};
     int team{-1};
-    bool airborne{}, hooking{}, firstPerson{};
+    bool airborne{}, hooking{}, firstPerson{}, hammerFromLeft{};
 };
 
 inline Color Mix(Color a, Color b, float t)
@@ -45,6 +45,7 @@ inline void Rod(Renderer &r, V3 a, V3 b, float width, Color color, float ink,
 void Picture(Renderer &r, std::string_view name, V3 at, V3 across, V3 up,
              Color tint={}, bool translucent=false);
 void DrawActor(Renderer &r, const Actor &actor);
+void DrawMallet(Renderer &r, const Actor &actor, V3 center, Color hand);
 void DrawHeldItem(Renderer &r, const Actor &actor, V3 center, Color hand);
 void DrawPickups(Renderer &r, const Simulation &game);
 void DrawEffects(Renderer &r, const Simulation &game);

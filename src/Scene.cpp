@@ -38,6 +38,7 @@ void App::DrawScene(bool hud)
     local.hurt = hurtFlash/.18f;
     local.clock = time;
     local.held = Weapon(weapon);
+    local.hammerFromLeft = hammerFromLeft;
     local.airborne = !grounded;
     local.hooking = hook.Visible();
     local.hookPoint = hook.point;

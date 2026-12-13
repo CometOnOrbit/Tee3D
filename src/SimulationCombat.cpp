@@ -1,4 +1,6 @@
 #include "Simulation.h"
+#include "Motion.h"
+#include "Tuning.h"
 
 namespace tee {
 
@@ -55,6 +57,23 @@ void Simulation::TakeDamage(float amount)
     }
 }
 
+void Simulation::HammerImpact()
+{
+    const V3 ahead{std::sin(yaw),0,-std::cos(yaw)};
+    for(int i=0;i<int(bots.size());++i) {
+        Bot &bot=bots[i];
+        const V3 delta=bot.pos-player;
+        if(!bot.alive || LenSq(delta)>3.1f*3.1f || Dot(delta,ahead)<.35f)
+            continue;
+        const V3 push=Normalize(delta);
+        HitBot(i,3,bot.pos+BodyOffset-push*BodyRadius);
+        if(bot.alive) {
+            bot.velocity+=push*(5.4f*tuning::SpeedUnit);
+            bot.velocity.y=std::max(8.f*tuning::SpeedUnit,bot.velocity.y);
+        }
+    }
+}
+
 void Simulation::Fire()
 {
     if(respawn > 0 || fireCooldown > 0)
@@ -74,14 +93,8 @@ void Simulation::Fire()
 
     if(weapon == Hammer)
     {
-        fireCooldown = .36f;
-        const V3 ahead{std::sin(yaw), 0, -std::cos(yaw)};
-        for(int i = 0; i < int(bots.size()); ++i)
-        {
-            const V3 delta = bots[i].pos - player;
-            if(bots[i].alive && LenSq(delta) <= 3.f * 3.f && Dot(delta, ahead) > .2f)
-                HitBot(i, 3, bots[i].pos + BodyOffset - Normalize(delta) * BodyRadius);
-        }
+        hammerFromLeft = !hammerFromLeft;
+        fireCooldown = motion::SwingTime+.04f;
         return;
     }
 
