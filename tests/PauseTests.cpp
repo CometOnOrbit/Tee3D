@@ -109,6 +109,53 @@ void PointerMenu()
     DestroyWindow(app.hwnd);
 }
 
+void AddressInput()
+{
+    tee::App app;
+    app.InitWorld();
+    app.r.width=1920;
+    app.r.height=1080;
+    app.SetPaused(true);
+    auto click=[&](int x,int y) {
+        app.inputFrame={};
+        app.inputFrame.mousePressed[0]=true;
+        app.inputFrame.cursorX=x;
+        app.inputFrame.cursorY=y;
+        app.UpdateInput(.01f);
+    };
+    auto edit=[&](const char *text,int key=0,bool ctrl=false) {
+        app.inputFrame={};
+        app.inputFrame.text=text;
+        if(key) app.inputFrame.keysPressed[key]=true;
+        app.inputFrame.keysDown[VK_CONTROL]=ctrl;
+        app.UpdateInput(.01f);
+    };
+    const auto &field=app.menu.address;
+    click(850,270);
+    CHECK(field.focused && field.selected);
+    edit("127.0.0.1:1234");
+    CHECK(field.draft=="127.0.0.1:1234" && !field.selected);
+    edit("",VK_BACK);
+    CHECK(field.draft=="127.0.0.1:123");
+    edit("",'A',true);
+    CHECK(field.selected);
+    edit("127.0.0.1:65536",VK_RETURN);
+    CHECK(app.paused && field.focused && !app.network.Connecting());
+    CHECK(!app.network.Status().empty() && field.draft=="127.0.0.1:65536");
+    edit("",VK_DELETE);
+    CHECK(field.draft.empty());
+    click(1380,270); // Empty input must not fall back to the saved address.
+    CHECK(app.paused && field.focused && !app.network.Connecting());
+    edit("",VK_ESCAPE);
+    CHECK(app.paused && !field.focused && field.draft.empty());
+    click(850,270);
+    edit("192.0.2.1");
+    click(685,71);
+    CHECK(!field.focused && field.draft.empty() && app.menu.page==tee::Menu::Players);
+    edit("",VK_ESCAPE);
+    CHECK(!app.paused);
+}
+
 void MenuActions()
 {
     tee::App app;
@@ -246,6 +293,7 @@ int main()
 {
     FrozenScene();
     PointerMenu();
+    AddressInput();
     MenuActions();
     RosterChanges();
     std::puts("Pause checks passed");

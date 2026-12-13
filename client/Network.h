@@ -3,10 +3,10 @@
 #include <string>
 #include <string_view>
 #include "Prediction.h"
+#include "ServerAddress.h"
 #include "Vote.h"
 
 namespace tee {
-inline constexpr std::string_view RoomName="3d测试啦啦啦咯咯咯";
 struct App;
 
 class NetworkClient {
@@ -20,7 +20,9 @@ public:
     bool Udp() const { return udp; }
     uint32_t Ack() const { return lastAck; }
     std::string_view Status() const { return status; }
-    void Connect();
+    const std::string &Address() const { return address; }
+    std::string_view RoomTitle() const { return roomTitle; }
+    bool Connect(std::string_view target);
     void Disconnect();
     void Command(std::string line);
     void Controls(App &app,bool blocked,int emote=-1);
@@ -35,6 +37,8 @@ private:
     int id{};
     int pingMs{-1};
     bool udp{},social{};
+    std::string address=ServerAddress::Load().Text();
+    std::string roomTitle="Tee 3D";
     std::string status;
 };
 

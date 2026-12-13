@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "TextEntry.h"
 #include "Version.h"
 
 #include <algorithm>
@@ -40,6 +41,14 @@ struct Box {
     float x, y, w, h;
 };
 
+void SubmitAddress(App &app)
+{
+    auto &field=app.menu.address;
+    if(!field.focused) app.ConnectRoom();
+    else if(app.ConnectRoom(field.draft)) field={};
+    else field.selected=true;
+}
+
 // All positions are relative to the upper navigation bar. Drawing and clicks
 // walk the same controls, so hit regions scale with the actual client size.
 class PauseMenu {
@@ -50,6 +59,7 @@ class PauseMenu {
     float scale, left, top;
     static constexpr float width=1096;
     static constexpr int pageSize=7;
+    static constexpr Box addressBox{195,196,612,42}, connectBox{852,196,230,42};
 
     bool Over(Box b) const
     {
@@ -86,6 +96,33 @@ class PauseMenu {
         Text({0,y,width,31},caption,22);
     }
 
+    void AddressField()
+    {
+        auto &field=menu.address;
+        const auto &saved=app.network.Address();
+        const bool hot=Over(addressBox);
+        if(!paint) {
+            if(hot && app.inputFrame.mousePressed[0]) {
+                if(!field.focused) field.draft=saved;
+                field.focused=field.selected=true;
+            }
+            return;
+        }
+        Text({28,196,162,42},"服务器地址",23,gold,0);
+        Fill(addressBox,field.focused ? gold : hot ? hover : dark);
+        Fill({197,198,608,38},field.selected ? cream : panel,5);
+        // Keep non-loopback addresses out of screenshots unless explicitly editing.
+        std::string_view label=field.focused ? field.draft : saved;
+        if(!field.focused && !label.starts_with("127.")) label="已保存地址 · 点击修改";
+        const float length=r.MeasureText(label,23*scale);
+        const bool overflow=length>578*scale;
+        if(overflow) label="地址过长，请重新输入";
+        if(label.empty()) label="请输入 IPv4 或 IPv4:端口";
+        Text({211,196,585,42},label,23,field.selected ? ink : white,0);
+        if(field.focused && !field.selected && !overflow && (GetTickCount64()/500)%2==0)
+            Fill({211+length/scale,205,2,24},gold,1);
+    }
+
     void GamePage()
     {
         Panel(67,69,"游戏选项");
@@ -98,17 +135,22 @@ class PauseMenu {
         if(Button({913,102,179,30},"退出游戏") && app.hwnd) PostMessageW(app.hwnd,WM_CLOSE,0,0);
 
         const bool online=app.network.Connected(), pending=app.network.Connecting();
-        Panel(151,109,online ? "联机对战" : "联机对战  /  首位玩家连接时自动创建房间");
+        Panel(151,128,online ? "联机对战" : "联机对战  /  首位玩家连接时自动创建房间");
         constexpr float green[]={.55f,.92f,.43f,1};
-        Fill({28,198,15,15},online ? green : pending ? gold : muted,8);
-        Text({57,188,755,34},RoomName,26,gold,0);
+        if(online || pending) {
+            Fill({28,209,15,15},online ? green : gold,8);
+            Text({57,196,755,42},app.network.RoomTitle(),26,gold,0);
+        } else {
+            AddressField();
+            Text({695,241,387,31},"IPv4:端口   ·   默认端口 21451",19,muted,1);
+        }
         auto status=app.network.Status();
         if(status.empty()) status=online ? "已连接" : pending ? "正在连接" : "本地游玩";
-        Text({57,220,755,31},std::string(status)+(online ? (app.network.Udp() ? "    UDP" : "    TCP") : ""),21,white,0);
-        Text({0,268,width,26},std::string("Tee 3D   ")+Version,19,white,1);
-        if(Button({852,199,230,42},online ? "断开连接" : pending ? "取消连接" : "连接服务器")) {
+        Text({28,241,785,31},std::string(status)+(online ? (app.network.Udp() ? "    UDP" : "    TCP") : ""),21,white,0);
+        Text({0,287,width,26},std::string("Tee 3D   ")+Version,19,white,1);
+        if(Button(connectBox,online ? "断开连接" : pending ? "取消连接" : "连接服务器")) {
             if(online || pending) app.DisconnectRoom();
-            else app.ConnectRoom();
+            else SubmitAddress(app);
         }
     }
 
@@ -192,7 +234,7 @@ class PauseMenu {
             ++row;
         };
         const bool online=app.network.Connected();
-        detail("服务器",online ? RoomName : "本地练习场");
+        detail("服务器",online ? app.network.RoomTitle() : "本地练习场");
         detail("游戏模式",online ? "联机对战" : "离线对战");
         detail("当前地图",ArenaName(app.arena.id));
         detail("客户端版本",Version);
@@ -359,6 +401,8 @@ public:
     void Run()
     {
         if(scale<=0) return;
+        if(!paint && app.inputFrame.mousePressed[0] && !Over(addressBox) && !Over(connectBox))
+            menu.address={};
         if(paint) r.Rect(0,0,float(r.width),float(r.height),.10f,.06f,.025f,.12f);
         if(Button({(r.width-left)/scale-40,-53,40,39},"X",false,true,25,tab)) {
             app.SetPaused(false);
@@ -390,6 +434,7 @@ void App::SetPaused(bool value)
     if(profile.open && !value) return;
     if(paused==value) return;
     paused=value;
+    menu.address={};
     if(paused) console.Close();
     chat.open=false;
     emotes.Cancel();
@@ -402,6 +447,20 @@ void App::SetPaused(bool value)
 
 void App::UpdatePause()
 {
+    auto &field=menu.address;
+    if(menu.page!=Menu::Game || network.Connected() || network.Connecting()) field={};
+    if(field.focused) {
+        const auto &keys=inputFrame.keysPressed;
+        if(keys[VK_ESCAPE]) { field={}; return; }
+        const bool ctrl=inputFrame.keysDown[VK_CONTROL];
+        if(ctrl && keys['A']) field.selected=true;
+        if(!inputFrame.text.empty() || keys[VK_BACK] || keys[VK_DELETE] || (ctrl && keys['V'])) {
+            if(field.selected) field.draft.clear();
+            field.selected=false;
+            EditLine(hwnd,inputFrame,field.draft);
+        }
+        if(keys[VK_RETURN]) { SubmitAddress(*this); return; }
+    }
     if(inputFrame.keysPressed[VK_ESCAPE]) {
         if(!paused) menu={};
         SetPaused(!paused);

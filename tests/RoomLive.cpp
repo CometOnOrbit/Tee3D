@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "RoomPin.h"
 #include "Transport.h"
 #include "SnapshotDelta.h"
 #include <cstdio>
@@ -16,7 +17,7 @@ static int MeasureStream(bool delta,bool udp=false,bool fallback=false)
     auto start=Clock::now();
     Transport room;
     std::string message;
-    if(!room.Connect("127.0.0.1",21451) || !room.Receive(message) ||
+    if(!room.Connect(ServerAddress::Load()) || !room.Receive(message) ||
        !message.starts_with("hello ")) return 21;
     const auto joined=Clock::now();
     wire::SnapshotDelta decoder;
@@ -88,12 +89,38 @@ int main(int argc,char**argv)
     if(argc==2 && std::string_view(argv[1])=="--fallback") return MeasureStream(true,true,true);
     if(argc==2 && std::string_view(argv[1])=="--timing-full") return MeasureStream(false);
     const bool full=argc==2 && std::string_view(argv[1])=="--private-check";
+    const bool addressCheck=argc>1 && std::string_view(argv[1])=="--address-check";
+    if(addressCheck) {
+        // Use the local fixture's settings, never the player's server.txt.
+        const auto root=std::filesystem::temp_directory_path()/L"Tee3D-loopback-test";
+        if(!std::filesystem::exists(root/L"Tee3D/trusted/127.0.0.1_21452.sha256") ||
+           !SetEnvironmentVariableW(L"LOCALAPPDATA",root.c_str())) return 55;
+    }
+    // Never send the administrator test command to a custom room.
+    if(full && ServerAddress::Load().TrustedPin()!=CertificatePin) return 49;
     App a,b;
     a.InitWorld();
     b.InitWorld();
     a.profile.name="测试 A";
     b.profile.name="测试 B";
-    a.ConnectRoom();
+    if(addressCheck) {
+        // A local test fixture with its own saved pin. Enter the address
+        // through the same menu the player uses, without touching a public room.
+        a.r.width=1920;
+        a.r.height=1080;
+        a.SetPaused(true);
+        a.inputFrame.mousePressed[0]=true;
+        a.inputFrame.cursorX=850;
+        a.inputFrame.cursorY=270;
+        a.UpdateInput(.01f);
+        if(!a.menu.address.focused) return 50;
+        a.inputFrame={};
+        a.inputFrame.text="127.0.0.1:21452";
+        a.inputFrame.keysPressed[VK_RETURN]=true;
+        a.UpdateInput(.01f);
+        a.inputFrame={};
+        if(!a.network.Connecting()) return 51;
+    } else a.ConnectRoom();
     auto spin=[&](auto condition,int n=550){
         for(int i=0;i<n;++i) {
             a.UpdateInput(.01f);
@@ -106,6 +133,22 @@ int main(int argc,char**argv)
         return false;
     };
     if(!spin([&]{return a.network.Connected();},1200)) return 1;
+    if(addressCheck) {
+        if(a.network.Address()!="127.0.0.1:21452" || ServerAddress::Load().Text()!=a.network.Address() ||
+           a.network.Status().find("127.0.0.1")!=std::string_view::npos) return 52;
+        b.SetConsole(true);
+        b.inputFrame.text="connect 127.0.0.1:21452";
+        b.inputFrame.keysPressed[VK_RETURN]=true;
+        b.UpdateInput(.01f);
+        b.inputFrame={};
+        if(!spin([&]{return b.network.Connected() && a.network.Ack() && b.network.Ack();},1200)) return 53;
+        if(b.network.RoomTitle()!=a.network.RoomTitle() || b.network.RoomTitle().empty()) return 54;
+        std::printf("Menu + F1, custom port, snapshots and saved address passed (%s / %s).\n",
+                    a.network.Udp()?"UDP":"TCP",b.network.Udp()?"UDP":"TCP");
+        a.DisconnectRoom();
+        b.DisconnectRoom();
+        return 0;
+    }
     b.ConnectRoom();
     if(!spin([&]{return b.network.Connected() && a.bots.at(3+b.network.Id()).alive;},1200)) return 2;
     const int id=a.network.Id(),peer=b.network.Id();
@@ -191,7 +234,7 @@ int main(int argc,char**argv)
         {
             Transport observer;
             std::string line;
-            if(!observer.Connect("127.0.0.1",21451) || !observer.Receive(line)) return 14;
+            if(!observer.Connect(ServerAddress::Load()) || !observer.Receive(line)) return 14;
             a.inputFrame.keysPressed['T']=true;
             a.UpdateInput(.01f);
             if(!spin([&]{return b.bots.at(3+id).typing;})) return 35;

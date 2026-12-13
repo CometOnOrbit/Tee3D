@@ -5,6 +5,7 @@
 #include <string_view>
 
 namespace tee {
+class ServerAddress;
 
 // Single-worker, synchronous, length-prefixed TLS stream. A failed I/O
 // operation drops the stream; a subsequent Connect starts a fresh one.
@@ -15,7 +16,7 @@ public:
     Transport(const Transport &)=delete;
     Transport &operator=(const Transport &)=delete;
 
-    bool Connect(const char *ip,int port);
+    bool Connect(const ServerAddress &target);
     bool Send(std::string_view message);
     bool Receive(std::string &message);
     bool StartRealtime(int seat);

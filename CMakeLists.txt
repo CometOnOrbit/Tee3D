@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(tee3d VERSION 0.2.3 LANGUAGES CXX)
+project(tee3d VERSION 0.2.4 LANGUAGES CXX)
 include(CTest)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -83,6 +83,7 @@ add_library(tee_client STATIC
     client/Emotes.cpp
     client/Vote.cpp
     client/Network.cpp
+    client/ServerAddress.cpp
     client/Prediction.cpp
     client/Profile.cpp
     client/Nameplates.cpp
@@ -98,7 +99,7 @@ add_library(tee_client STATIC
 target_include_directories(tee_client PUBLIC client "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(tee_client PUBLIC tee_simulation tee_renderer tee_audio ws2_32 secur32 crypt32 bcrypt comdlg32)
 if(BUILD_TESTING)
-    foreach(suite Pause Console Session Profile)
+    foreach(suite Pause Console Session Profile ServerAddress)
         string(TOLOWER "${suite}" name)
         add_executable(${name}_tests tests/${suite}Tests.cpp)
         target_link_libraries(${name}_tests PRIVATE tee_client)

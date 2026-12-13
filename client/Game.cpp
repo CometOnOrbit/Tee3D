@@ -28,6 +28,7 @@ void App::UpdateCamera()
 
 void App::SetConsole(bool visible)
 {
+    if(visible) menu.address={};
     if(visible && !console.open) console.Toggle();
     if(!visible && console.open) console.Close();
     emotes.Cancel();

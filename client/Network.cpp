@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "PlayerText.h"
 #include "Protocol.h"
 #include "Transport.h"
 #include "Tuning.h"
@@ -10,8 +11,6 @@
 
 namespace tee {
 namespace {
-constexpr char Host[]="127.0.0.1";
-constexpr int Port=21451;
 struct ControlsState {
     int down{},edge{},slot{},view{},emote{-1};
     float yaw{},pitch{},zoom{6.75f};
@@ -27,6 +26,9 @@ struct ControlsState {
 }
 
 struct NetworkClient::Session {
+    explicit Session(const ServerAddress &target) : endpoint(target) {}
+    const ServerAddress endpoint;
+    std::string title;
     std::atomic_bool stop{};
     std::mutex mutex;
     int number{};
@@ -42,7 +44,7 @@ struct NetworkClient::Session {
         Transport transport;
         std::string packet;
         for(int attempt=0;!stop;++attempt) {
-            if(transport.Connect(Host,Port) && !stop && transport.Receive(packet)) break;
+            if(transport.Connect(endpoint) && !stop && transport.Receive(packet)) break;
             if(stop) return;
             if(attempt || transport.LastFailure()==Transport::Failure::Identity ||
                transport.LastFailure()==Transport::Failure::Setup) {
@@ -57,8 +59,13 @@ struct NetworkClient::Session {
         }
         if(stop) return;
         if(packet=="full") { Fail("房间已满"); return; }
-        if(packet.size()<8 || packet.substr(0,6)!="hello " || packet[6]<'1' ||
-           packet[6]>'8' || packet.substr(8)!=RoomName) {
+        if(packet.size()<9 || !packet.starts_with("hello ") || packet[6]<'1' ||
+           packet[6]>'8' || packet[7]!=' ') {
+            Fail("服务器版本不匹配");
+            return;
+        }
+        title=playertext::Name(std::string_view(packet).substr(8));
+        if(title.empty()) {
             Fail("服务器版本不匹配");
             return;
         }
@@ -142,16 +149,23 @@ struct NetworkClient::Session {
 
 NetworkClient::~NetworkClient() { Disconnect(); }
 
-void NetworkClient::Connect()
+bool NetworkClient::Connect(std::string_view target)
 {
-    if(link) return;
+    if(link) return false;
+    const auto endpoint=ServerAddress::Parse(target);
+    if(!endpoint) {
+        status="请输入有效的 IPv4 地址，端口范围 1-65535";
+        return false;
+    }
+    address=endpoint->Text();
     status="正在连接";
-    link=std::make_shared<Session>();
+    link=std::make_shared<Session>(*endpoint);
     // This worker only owns a session, never a pointer into App or D3D.
     std::thread([session=link] {
         try { session->Run(); }
         catch(...) { session->Fail("连接失败"); }
     }).detach();
+    return true;
 }
 
 void NetworkClient::Disconnect()
@@ -166,6 +180,7 @@ void NetworkClient::Disconnect()
     motion={};
     lastAck=0;
     extrapolated=0;
+    roomTitle="Tee 3D";
     status.clear();
 }
 
@@ -263,7 +278,8 @@ void NetworkClient::Poll(App &app)
             app.localAdmin=false;
             app.offline=std::make_unique<Simulation>(static_cast<Simulation &>(app));
             app.offline->inputFrame={};
-            status="已连接   "+std::string(Host)+":"+std::to_string(Port)+"   #"+std::to_string(id);
+            roomTitle=link->title;
+            status="已连接   #"+std::to_string(id);
             app.console.Notice("Joined room as Player #"+std::to_string(id));
         }
         const bool changed=joined || map!=int(app.arena.id);
@@ -325,6 +341,8 @@ void NetworkClient::Poll(App &app)
             app.console.Notice(notice);
             app.SetMessage(notice);
         }
+        // Persist only after authentication and a valid first snapshot.
+        if(joined) link->endpoint.Save();
         if(!app.paused && !app.console.open) app.PlaySounds();
         app.sounds.clear();
     }
@@ -338,12 +356,12 @@ void NetworkClient::Poll(App &app)
     app.UpdateCamera();
 }
 
-void App::ConnectRoom()
+bool App::ConnectRoom(std::string_view address)
 {
-    if(network.Connected() || network.Connecting()) return;
+    if(!network.Connect(address)) return false;
     localAdmin=false;
-    network.Connect();
     console.Notice("Connecting to room...");
+    return true;
 }
 
 void App::DisconnectRoom(std::string_view reason)

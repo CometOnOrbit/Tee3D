@@ -19,7 +19,7 @@ struct Command {
 constexpr Command Commands[]={
     {"clear","clear","Clear the output, keeping command history."},
     {"close","close","Return to the game."},
-    {"connect","connect","Join the multiplayer room."},
+    {"connect","connect [IPv4[:port]]","Join a room. Omit the address to reuse the last one."},
     {"disconnect","disconnect","Leave the room and return to local play."},
     {"echo","echo <text>","Print text as-is."},
     {"force_vote","force_vote yes|no","RCON: decide the current vote."},
@@ -67,6 +67,14 @@ size_t SecretStart(std::string_view text)
     constexpr std::string_view auth="rcon_auth ";
     if(start==text.npos || Lower(text.substr(start,auth.size()))!=auth) return text.npos;
     return start+auth.size();
+}
+
+// Addresses remain editable, but never copy one into a draft, completion
+// prefix, submitted command history or the console log.
+bool HasAddress(std::string_view text)
+{
+    constexpr std::string_view prefix="connect ";
+    return Lower(Trim(text).substr(0,prefix.size()))==prefix;
 }
 
 void PasteLine(HWND hwnd,std::string &line,size_t &cursor)
@@ -175,7 +183,7 @@ void Console::Edit(std::string text)
 
 void Console::Recall(bool older)
 {
-    if(SecretStart(line)!=line.npos) return;
+    if(SecretStart(line)!=line.npos || HasAddress(line)) return;
     if(older) {
         if(historyDepth==history.size()) return;
         if(historyDepth==0) draft=line;
@@ -189,7 +197,7 @@ void Console::Recall(bool older)
 
 void Console::Complete(bool reverse)
 {
-    if(SecretStart(line)!=line.npos) return;
+    if(SecretStart(line)!=line.npos || HasAddress(line)) return;
     if(completion<0) prefix=Lower(Trim(line));
     constexpr int count=int(std::size(Commands));
     int next=completion<0 ? (reverse ? 0 : count-1) : completion;
@@ -209,7 +217,9 @@ void Console::Submit(App &app)
     historyDepth=0;
     draft.clear();
     const auto input=Trim(line);
-    if(Lower(input.substr(0,input.find(' ')))=="rcon_auth") {
+    const bool address=HasAddress(input);
+    if(address || Lower(input.substr(0,input.find(' ')))=="rcon_auth") {
+        if(address) Write(">  connect",Tone::Prompt);
         Execute(app,input);
         Edit({});
         return;
@@ -239,7 +249,7 @@ void Console::Execute(App &app,std::string_view text)
     if(command->usage==name && !arg.empty()) { usage(); return; }
     if(name=="help") {
         if(arg.empty()) {
-            Write("Room       connect    disconnect    status    weapon 1..5");
+            Write("Room       connect [IPv4[:port]]    disconnect    status    weapon 1..5");
             Write("Admin      rcon_auth <password>    rcon_logout");
             Write("RCON       give all    kick <id>    force_vote yes|no    respawn    reset    map dm1|baseplate");
             Write("Chat        mute_chat <id> [seconds]    unmute_chat <id>");
@@ -256,7 +266,9 @@ void Console::Execute(App &app,std::string_view text)
     } else if(name=="close") {
         Close();
     } else if(name=="connect") {
-        app.ConnectRoom();
+        if(app.network.Connected() || app.network.Connecting()) {
+            Write("Disconnect before joining another room.",Tone::Error);
+        } else if(!(arg.empty() ? app.ConnectRoom() : app.ConnectRoom(arg))) usage();
     } else if(name=="disconnect") {
         app.DisconnectRoom();
     } else if(name=="echo") {

@@ -11,7 +11,7 @@
 
 #include "Transport.h"
 #include "RealtimeClient.h"
-#include "RoomPin.h"
+#include "ServerAddress.h"
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -23,7 +23,7 @@ namespace {
 constexpr size_t MaxMessage=65536;
 constexpr ULONGLONG TimeoutMs=6000;
 
-bool Pinned(CtxtHandle &context)
+bool Pinned(CtxtHandle &context,std::string_view pin)
 {
     PCCERT_CONTEXT cert=nullptr;
     if(QueryContextAttributesW(&context,SECPKG_ATTR_REMOTE_CERT_CONTEXT,&cert)!=SEC_E_OK ||
@@ -33,7 +33,6 @@ bool Pinned(CtxtHandle &context)
     const bool ok=CryptHashCertificate2(L"SHA256",0,nullptr,cert->pbCertEncoded,
                                        cert->cbCertEncoded,digest,&size)!=FALSE;
     CertFreeCertificateContext(cert);
-    constexpr std::string_view pin=CertificatePin;
     constexpr char hex[]="0123456789abcdef";
     if(!ok || size!=sizeof(digest) || pin.size()!=2*sizeof(digest)) return false;
     for(size_t i=0;i<sizeof(digest);++i)
@@ -88,16 +87,18 @@ struct Transport::Stream {
                FD_ISSET(socket,&ready) && !FD_ISSET(socket,&failed);
     }
 
-    bool Open(const char *ip,int port)
+    bool Open(const ServerAddress &target)
     {
+        const auto pin=target.TrustedPin();
+        if(pin.empty()) { stage=Failure::Identity; return false; }
         WSADATA info{};
         if(WSAStartup(MAKEWORD(2,2),&info)!=0) return false;
         winsock=true;
         deadline=GetTickCount64()+TimeoutMs;
         sockaddr_in addr{};
         addr.sin_family=AF_INET;
-        addr.sin_port=htons(static_cast<u_short>(port));
-        if(InetPtonA(AF_INET,ip,&addr.sin_addr)!=1) return false;
+        addr.sin_port=htons(static_cast<u_short>(target.Port()));
+        if(InetPtonA(AF_INET,target.Host(),&addr.sin_addr)!=1) return false;
         socket=::socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
         u_long nonblocking=1;
         const BOOL on=TRUE;
@@ -116,7 +117,7 @@ struct Transport::Stream {
             if(!ready || error!=0) return false;
         }
         stage=Failure::Handshake;
-        return Handshake(ip);
+        return Handshake(target.Host(),pin);
     }
 
     bool WriteAll(const char *bytes,size_t size)
@@ -152,7 +153,7 @@ struct Transport::Stream {
         pending=extra;
     }
 
-    bool Handshake(const char *ip)
+    bool Handshake(const char *ip,std::string_view pin)
     {
         SCHANNEL_CRED auth{};
         auth.dwVersion=SCHANNEL_CRED_VERSION;
@@ -187,7 +188,7 @@ struct Transport::Stream {
             first=false;
             KeepExtra(in[1].BufferType==SECBUFFER_EXTRA ? in[1].cbBuffer : 0);
             if(result==SEC_E_OK) {
-                if(!(attributes&ISC_RET_CONFIDENTIALITY) || !Pinned(context)) {
+                if(!(attributes&ISC_RET_CONFIDENTIALITY) || !Pinned(context,pin)) {
                     stage=Failure::Identity;
                     return false;
                 }
@@ -278,13 +279,12 @@ int Transport::Ping() const
     return std::max(1,int((info.RttUs+500)/1000));
 }
 
-bool Transport::Connect(const char *ip,int port)
+bool Transport::Connect(const ServerAddress &target)
 {
     stream.reset();
     failure=Failure::Setup;
-    if(!ip || port<1 || port>65535) return false;
     auto candidate=std::make_unique<Stream>();
-    if(!candidate->Open(ip,port)) { failure=candidate->stage; return false; }
+    if(!candidate->Open(target)) { failure=candidate->stage; return false; }
     // Neither Send nor Receive can see an unverified stream.
     stream=std::move(candidate);
     failure=Failure::None;

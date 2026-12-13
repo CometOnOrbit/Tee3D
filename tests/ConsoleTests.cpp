@@ -160,6 +160,37 @@ void Commands()
     CHECK(!app.console.open);
 }
 
+void ConnectionInput()
+{
+    App app;
+    app.InitWorld();
+    Send(app,{},VK_F1);
+    Run(app,"help connect");
+    CHECK(ConsoleTest::Logged(app.console,"connect [IPv4[:port]]"));
+    Run(app,"volume 37");
+    // Only invalid inputs: offline tests must never attempt a room connection.
+    constexpr auto invalid="192.0.2.17:65536";
+    Send(app,std::string("  CoNnEcT   ")+invalid);
+    Send(app,{},VK_TAB);
+    Send(app,{},VK_UP);
+    CHECK(!ConsoleTest::Stored(app.console,invalid));
+    Send(app,{},VK_RETURN);
+    CHECK(!app.network.Connecting() && !app.network.Connected());
+    CHECK(ConsoleTest::Logged(app.console,">  connect"));
+    CHECK(ConsoleTest::Logged(app.console,"Usage: connect [IPv4[:port]]"));
+    CHECK(!ConsoleTest::Logged(app.console,invalid));
+    CHECK(!ConsoleTest::Stored(app.console,invalid));
+    Send(app,{},VK_UP);
+    CHECK(ConsoleTest::Display(app.console)=="volume 37");
+    Send(app,{},VK_DOWN);
+    Send(app,"conn",VK_TAB);
+    CHECK(ConsoleTest::Display(app.console)=="connect ");
+    Run(app,"999.1.2.3");
+    CHECK(!app.network.Connecting() && !app.network.Connected());
+    CHECK(!ConsoleTest::Logged(app.console,"999.1.2.3"));
+    CHECK(!ConsoleTest::Stored(app.console,"999.1.2.3"));
+}
+
 void Administration()
 {
     App app;
@@ -212,6 +243,7 @@ int main()
 {
     Editing();
     Commands();
+    ConnectionInput();
     Administration();
     std::puts("Console checks passed");
 }

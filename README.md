@@ -1,8 +1,8 @@
-# Tee 3D v0.2.3 — 原生 3D 对战演示
+# Tee 3D v0.2.4 — 原生 3D 对战演示
 
 [![CI](https://github.com/hoamwtVoment/Tee3D/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hoamwtVoment/Tee3D/actions/workflows/ci.yml)
 
-客户端和服务器是独立的 C++20 程序。启动客户端为本地 DM1，不会自动联网。Esc → 游戏 → 连接服务器加入「3d测试啦啦啦咯咯咯」，首位玩家创建房间，最多 8 人和 4 个训练机器人；断开连接回到本地场景。
+客户端和服务器是独立的 C++20 程序。启动客户端为本地 DM1，不会自动联网。按 Esc → 游戏，点击「服务器地址」，输入房主提供的 IPv4 或 IPv4:端口，按 Enter 或点击「连接服务器」。首位玩家创建房间，最多 8 人和 4 个训练机器人；断开连接回到本地场景。
 
 首次运行可以直接输入昵称，或点 DDNet / Teeworlds 从当前用户的配置中读取 `player_name`。使用便携安装时可点“选择文件”手动指定 .cfg。只取昵称，不执行配置命令。名字最多 16 个字符、48 个 UTF-8 字节，之后可在 Esc → 设置 → 修改名字中更改。非组队模式统一采用 default 外观，名字显示在角色上方；地形完全遮挡时不显示。
 
@@ -20,17 +20,22 @@ CI 不会连接或重启线上游戏服，`room_live` 联机测试仍需手动�
 旧版 `src/` 已拆到下列目录，入口分别为 `client/main.cpp` 和 `server/main.cpp`。
 
 - `client/`：Windows 10/11，Win32、Raw Input、Direct3D 11、XAudio2、Schannel。Visual Studio 2022 安装 C++ 桌面组件，运行 `build.bat`。分发只需 `build/Release/tee3d.exe` 与同目录的 `resources/`。
-- `server/`：独立的 Linux C++ 房间进程，依赖系统 OpenSSL、pthread，不加载美术和声音，不需要 Python。Ubuntu 在安装 CMake、G++ 11+ 和 libssl-dev 后运行 `cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF`，再运行 `cmake --build build-linux --target tee3d-server`。用非 root 的 tee3d 账号启动，工作目录内需要 room.pem（证书和私钥）与 rcon.sha256（随机高熵口令的 SHA-256 十六进制校验值）。部署单元见 server/tee3d.service。更换证书后需更新 client/RoomPin.h 的 DER 指纹并重编客户端。
-- `shared/`：共用场景、碰撞、视角与序列化。服务端 50 Hz 推进，客户端根据已确认输入重放尚未确认的移动、跳跃与钩索，断流时限制外推到 240 毫秒。命中、伤害和拾取由服务端结算。固定地址 127.0.0.1:21451，TCP 与 UDP 使用同一端口号。
+- `server/`：独立的 Linux C++ 房间进程，依赖系统 OpenSSL、pthread，不加载美术和声音，不需要 Python。Ubuntu 在安装 CMake、G++ 11+ 和 libssl-dev 后运行 `cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF`，再运行 `cmake --build build-linux --target tee3d-server`。用非 root 的 tee3d 账号启动，工作目录内需要 room.pem（证书和私钥）与 rcon.sha256（随机高熵口令的 SHA-256 十六进制校验值）。部署单元见 server/tee3d.service。自建服务器证书指纹的配置见下文。
+- `shared/`：共用场景、碰撞、视角与序列化。服务端 50 Hz 推进，客户端根据已确认输入重放尚未确认的移动、跳跃与钩索，断流时限制外推到 240 毫秒。命中、伤害和拾取由服务端结算。TCP 与 UDP 使用同一端口号。
 - `tests/`：`ctest --test-dir build -C Release --output-on-failure`。room_live 为独立可选联网测试，非默认目标。仅空闲测试房间允许加 --private-check，此测试还会执行换图和移除测试玩家。
 - `tools/read_dm1.py` 离线分析用户提供的 dm1.map。shared/Arena.cpp 是按图中平台、出生点和道具布局手工调整纵深的 3D 空岛版本，非通用 .map 加载器。原 Baseplate 仍可通过换图投票使用。
 
 ## 联机
 
+- 只输入 IPv4 时默认使用端口 `21451`。首次运行的默认地址是本机 `127.0.0.1:21451`。输入框支持 Ctrl+A 全选、Ctrl+V 粘贴、Esc 取消编辑。连接成功后，地址只写入 `%LOCALAPPDATA%\Tee3D\server.txt`；非回环地址仅在编辑时可见。
+- F1 输入 `connect 127.0.0.1:21451`（用房主的地址替换示例）。`connect` 不带参数时复用当前地址，`disconnect` 断开。携带地址的连接命令不会写进控制台历史。客户端只支持 Tee 3D 房间协议。
+- 自建房间使用不同证书时，房主可在服务端用 `openssl x509 -in room.pem -outform DER | sha256sum` 获取证书指纹。玩家从房主处核对指纹后，在 `%LOCALAPPDATA%\Tee3D\trusted\` 下创建 `IP_端口.sha256`（例如 `127.0.0.1_21451.sha256`），只写入 64 位十六进制指纹。每个地址独立校验；无此文件则使用客户端内置的证书指纹，不自动信任新证书。无需传输私钥或重新编译。
+
 - 使用固定证书指纹的 TLS/TCP 加入房间；聊天、投票、昵称、管理命令始终走此连接。服务端为每次连接分配独立的 UDP 通道，探测有回包后才使用。右上角和 Esc 菜单标明当前协议，UDP 中断时自动回退 TCP。
 - 客户端每 20 毫秒独立发送输入，不等待快照。UDP 携带最近三个操作，按序号去重；服务端对每位玩家最后确认的快照做差分。首帧、过长数据或缺失基准时发送完整帧。其他玩家的移动使用短插值缓冲，只作用于显示，不改变碰撞判定。
 - 可选诊断：构建 `room_live` 目标，运行 `room_live.exe --timing-udp`、`--timing`、`--timing-full` 分别测自动协商、TCP 差分、TCP 全量。每次以一位空闲玩家接收 251 帧，输出收包间隔、应用层流量和握手耗时。
 - `room_live.exe --spectator-check` 用两个客户端检查 Esc 菜单切换旁观、返回游戏的聊天广播。如果房间内没有其他真人，还会发起并否决一次换图投票，核对两端消息和地图。
+- `room_live.exe --address-check` 仅测试本机 `tee3d-server --check-local` 的端口 21452。把本机测试证书的指纹写入 `%TEMP%\Tee3D-loopback-test\Tee3D\trusted\127.0.0.1_21452.sha256` 后执行，分别通过菜单和 F1 连接，不改玩家的地址配置。
 
 ## 操作
 
