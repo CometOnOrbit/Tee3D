@@ -1,0 +1,434 @@
+#include "Game.h"
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <string_view>
+
+namespace tee {
+namespace {
+
+constexpr float white[]  = {1, 1, 1, 1};
+constexpr float ink[]    = {.10f, .065f, .04f, 1};
+constexpr float panel[]  = {.13f, .075f, .045f, .56f};
+constexpr float tab[]    = {.13f, .075f, .045f, .58f};
+constexpr float dark[]   = {.07f, .035f, .01f, .42f};
+constexpr float hover[]  = {.62f, .42f, .21f, .80f};
+constexpr float cream[]  = {1, .96f, .88f, .90f};
+constexpr float muted[]  = {1, .95f, .85f, .62f};
+constexpr float stripe[] = {1, .95f, .86f, .075f};
+constexpr float gold[]   = {1, .83f, .49f, 1};
+
+constexpr Proposal proposals[] = {Proposal::Map, Proposal::Kick, Proposal::Spectate};
+constexpr ArenaId maps[] = {ArenaId::Baseplate, ArenaId::DM1};
+
+std::string PlayerName(int target)
+{
+    return target<0 ? "玩家 #" + std::to_string(-target) : "机器人 " + std::to_string(target+1);
+}
+
+std::string VoteTitle(Proposal type, int target, int self)
+{
+    if(type==Proposal::Map) return std::string("更换地图：") + ArenaName(ArenaId(target));
+    const std::string name=target<0 && target==-self ? "你" : PlayerName(target);
+    return (type==Proposal::Kick ? "踢出玩家：" : "移至旁观：") + name;
+}
+
+std::string Tally(const Vote &vote)
+{
+    return "赞成 " + std::to_string(vote.yes) + "    反对 " + std::to_string(vote.no) +
+           "    共 " + std::to_string(vote.total) + " 人";
+}
+
+struct Box {
+    float x, y, w, h;
+};
+
+// All positions are relative to the upper navigation bar. Drawing and clicks
+// walk the same controls, so hit regions scale with the actual client size.
+class PauseMenu {
+    App &app;
+    Renderer &r;
+    Menu &menu;
+    bool paint;
+    float scale, left, top;
+    static constexpr float width=1096;
+    static constexpr int pageSize=7;
+
+    bool Over(Box b) const
+    {
+        const float x=app.inputFrame.cursorX-left, y=app.inputFrame.cursorY-top;
+        return x>=b.x*scale && x<(b.x+b.w)*scale && y>=b.y*scale && y<(b.y+b.h)*scale;
+    }
+
+    void Fill(Box b, const float *color, float radius=6)
+    {
+        if(paint) r.RoundRect(left+b.x*scale,top+b.y*scale,b.w*scale,b.h*scale,radius*scale,color);
+    }
+
+    void Text(Box b, std::string_view title, float size=23, const float *color=white, float align=.5f)
+    {
+        if(!paint) return;
+        const float x=left+b.x*scale+(b.w*scale-r.MeasureText(title,size*scale))*align;
+        r.Label(std::round(x), std::round(top+(b.y+(b.h-size)*.5f)*scale),
+                size*scale,title,color,color==ink ? 0.f : 1.3f*scale);
+    }
+
+    bool Button(Box b, std::string_view title, bool selected=false, bool enabled=true,
+                float size=23, const float *base=dark)
+    {
+        const bool hot=enabled && Over(b);
+        Fill(b,selected ? cream : hot ? hover : base);
+        Text(b,title,size,selected ? ink : enabled ? white : muted);
+        return hot && !paint && app.inputFrame.mousePressed[0];
+    }
+
+    void Panel(float y, float height, std::string_view caption)
+    {
+        Fill({0,y,width,height},panel,8);
+        Fill({0,y+31,width,height-31},dark,7);
+        Text({0,y,width,31},caption,22);
+    }
+
+    void GamePage()
+    {
+        Panel(67,69,"游戏选项");
+        if(Button({4,102,179,30},app.spectator ? "正在旁观" : "旁观",app.spectator,!app.spectator) ||
+           Button({187,102,179,30},app.spectator ? "加入游戏" : "已加入",!app.spectator,app.spectator)) {
+            app.SetSpectator(!app.spectator);
+            app.SetPaused(false);
+        }
+        if(Button({659,102,179,30},"继续游戏")) app.SetPaused(false);
+        if(Button({913,102,179,30},"退出游戏") && app.hwnd) PostMessageW(app.hwnd,WM_CLOSE,0,0);
+
+        const bool online=app.network.Connected(), pending=app.network.Connecting();
+        Panel(151,109,online ? "联机对战" : "联机对战  /  首位玩家连接时自动创建房间");
+        constexpr float green[]={.55f,.92f,.43f,1};
+        Fill({28,198,15,15},online ? green : pending ? gold : muted,8);
+        Text({57,188,755,34},RoomName,26,gold,0);
+        auto status=app.network.Status();
+        if(status.empty()) status=online ? "已连接" : pending ? "正在连接" : "本地游玩";
+        Text({57,220,755,31},status,21,white,0);
+        if(Button({852,199,230,42},online ? "断开连接" : pending ? "取消连接" : "连接服务器")) {
+            if(online || pending) app.DisconnectRoom();
+            else app.ConnectRoom();
+        }
+    }
+
+    int OtherPlayers() const
+    {
+        return int(std::count_if(app.bots.begin(),app.bots.end(),[](const Bot &b){ return !b.kicked; }));
+    }
+
+    // Leave enough room for the vote footer even at the minimum window size.
+    int RosterOffset(int count,float y)
+    {
+        const int pages=std::max(1,(count+pageSize-1)/pageSize);
+        menu.rosterPage=std::clamp(menu.rosterPage,0,pages-1);
+        if(pages>1) {
+            const int before=menu.rosterPage;
+            if(Button({343,y,139,35},"上一页",false,before>0,21)) --menu.rosterPage;
+            if(Button({614,y,139,35},"下一页",false,before+1<pages,21)) ++menu.rosterPage;
+            if(before!=menu.rosterPage) menu.ClearSelection();
+            Text({482,y,132,35},std::to_string(menu.rosterPage+1)+" / "+std::to_string(pages),21);
+        }
+        return menu.rosterPage*pageSize;
+    }
+
+    void Players()
+    {
+        const int count=OtherPlayers();
+        const float height=129+48.f*std::min(count,pageSize);
+        Panel(67,height+(count>pageSize ? 45 : 0),"玩家列表");
+        const int offset=RosterOffset(count,67+height);
+        Text({70,100,430,42},"玩家",21,muted,0);
+        Text({530,100,240,42},"身份",21,muted);
+        Text({803,100,260,42},"状态",21,muted);
+        int row=0;
+        auto player=[&](std::string_view name, std::string_view kind, int team, bool spectator, float respawn) {
+            const float y=144+48.f*row;
+            if(row%2==0) Fill({6,y,width-12,46},stripe);
+            constexpr float colors[][4]={{.97f,.28f,.26f,1},{.22f,.52f,.99f,1},{.94f,.73f,.37f,1}};
+            Fill({24,y+9,28,28},ink,14);
+            Fill({26,y+11,24,24},colors[team],12);
+            Fill({35,y+16,4,10},ink,2);
+            Fill({42,y+16,4,10},ink,2);
+            Text({70,y,430,46},name,24,team==2 ? gold : white,0);
+            Text({530,y,240,46},kind);
+            std::string state=spectator ? "旁观" : "游戏中";
+            if(!spectator && respawn>0) state=std::to_string(int(std::ceil(respawn)))+" 秒后重生";
+            Text({803,y,260,46},state,23,spectator ? muted : white);
+            ++row;
+        };
+        const bool online=app.network.Connected();
+        player(online ? "你  #" + std::to_string(app.network.Id()) : "你",
+               online ? "在线玩家" : "本地玩家",2,app.spectator,app.respawn);
+        int index=0;
+        for(size_t i=0;i<app.bots.size();++i) {
+            const Bot &b=app.bots[i];
+            if(b.kicked || index++<offset) continue;
+            player(PlayerName(b.peerId ? -b.peerId : int(i)),b.peerId ? "在线玩家" : "机器人",
+                   b.color & 1,b.spectator,b.respawn);
+            if(row>pageSize) break;
+        }
+    }
+
+    void Server()
+    {
+        int observers=app.spectator ? 1 : 0;
+        for(const auto &b : app.bots) if(!b.kicked && b.spectator) ++observers;
+        const int elapsed=int(app.time);
+        Panel(67,321,"服务器信息");
+        int row=0;
+        auto detail=[&](std::string_view name, std::string_view value) {
+            float y=104+46.f*row;
+            if(row%2==0) Fill({6,y,width-12,44},stripe);
+            Text({33,y,300,44},name,23,muted,0);
+            Text({352,y,710,44},value,23,white,0);
+            ++row;
+        };
+        const bool online=app.network.Connected();
+        detail("服务器",online ? RoomName : "本地练习场");
+        detail("游戏模式",online ? "联机对战" : "离线对战");
+        detail("当前地图",ArenaName(app.arena.id));
+        detail("玩家人数",std::to_string(OtherPlayers()+1-observers)+" 人游戏中    "+
+               std::to_string(observers)+" 人旁观");
+        detail("游戏时间",std::to_string(elapsed/60)+(elapsed%60<10 ? ":0" : ":")+std::to_string(elapsed%60));
+        detail("投票规则",online ? "每人一票，投出后不可修改，机器人不参与表决" :
+                                "只有本地玩家可以投票，机器人不参与表决");
+    }
+
+    void Settings()
+    {
+        Panel(67,374,"设置");
+        auto slider=[&](Menu::Slider id, float y, std::string_view name, float &value,
+                        float minimum,float maximum,float step) {
+            Text({34,y,250,42},name,23,white,0);
+            std::string label;
+            if(id==Menu::Zoom) {
+                label=std::to_string(value);
+                label.resize(label.find('.')+3);
+            } else if(id==Menu::Fov) label=std::to_string(int(std::lround(value)))+"°";
+            else label=std::to_string(int(std::lround(value*100)))+"%";
+            Text({814,y,112,42},label,23,gold);
+            if(Button({288,y,52,42},"-",false,value>minimum,27)) value=std::max(minimum,value-step);
+            if(Button({935,y,52,42},"+",false,value<maximum,27)) value=std::min(maximum,value+step);
+            constexpr float x=367,w=427;
+            const Box track{x,y,w,42};
+            if(!paint && app.inputFrame.mousePressed[0] && Over(track)) menu.dragging=id;
+            if(!paint && menu.dragging==id) {
+                float ratio=((app.inputFrame.cursorX-left)/scale-x)/w;
+                value=std::clamp(minimum+std::round((maximum-minimum)*ratio/step)*step,minimum,maximum);
+            }
+            const float done=w*(value-minimum)/(maximum-minimum);
+            Fill({x,y+16,w,10},dark,5);
+            Fill({x,y+16,done,10},gold,5);
+            Fill({x+done-9,y+12,18,18},Over(track) ? white : cream,9);
+        };
+        slider(Menu::Volume,118,"音效音量",app.volume,0,1,.05f);
+        constexpr float base=.0032f;
+        float sensitivity=app.sensitivity/base;
+        slider(Menu::Sensitivity,179,"鼠标灵敏度",sensitivity,.1f,5.f,.1f);
+        if(!paint) app.sensitivity=sensitivity*base;
+        float distance=app.cameraDistance,angle=app.r.fovDegrees;
+        slider(Menu::Zoom,240,"镜头距离  Zoom",distance,4.65f,11.f,.05f);
+        slider(Menu::Fov,301,"垂直视野  FOV",angle,45,105,1);
+        if(!paint && (distance!=app.cameraDistance || angle!=app.r.fovDegrees)) {
+            if(app.spectator) app.cameraDistance=distance;
+            else if(distance!=app.cameraDistance) app.ChangeView(app.firstPerson,distance);
+            app.r.SetFov(angle);
+            app.UpdateCamera();
+        }
+        if(menu.dragging!=Menu::None && !paint) return;
+        if(Button({34,369,248,42},app.muted ? "取消静音" : "静音",app.muted)) {
+            app.muted=!app.muted;
+            app.audio.SetMuted(app.muted);
+        }
+        if(Button({294,369,248,42},app.showFps ? "隐藏实时数据" : "显示实时数据",app.showFps))
+            app.showFps=!app.showFps;
+        if(Button({815,369,246,42},"恢复默认")) {
+            app.sensitivity=base;
+            app.volume=1;
+            app.showFps=true;
+            app.muted=false;
+            app.audio.SetMuted(false);
+            app.r.SetFov(56);
+            if(app.spectator) app.cameraDistance=6.75f;
+            else app.ChangeView(app.firstPerson,6.75f);
+            app.UpdateCamera();
+        }
+    }
+
+    void VotePage()
+    {
+        const bool online=app.network.Connected();
+        if(app.vote.active) {
+            const Vote &vote=app.vote;
+            Panel(67,online ? 205.f : 165.f,"投票进行中");
+            Text({0,104,width,56},VoteTitle(vote.type,vote.target,app.network.Id()),25,gold);
+            if(online)
+                Text({0,156,width,36},Tally(vote)+"       剩余 "+std::to_string(int(std::ceil(vote.remaining)))+" 秒",22);
+            const float y=online ? 207.f : 167.f;
+            const bool voted=vote.choice!=0;
+            if(Button({300,y,226,42},vote.choice>0 ? "已赞成" : "F3  赞成",vote.choice>0,!voted))
+                app.CastVote(true);
+            else if(Button({570,y,226,42},vote.choice<0 ? "已反对" : "F4  反对",vote.choice<0,!voted))
+                app.CastVote(false);
+            return;
+        }
+
+        constexpr const char *categories[]={"更换地图","踢出玩家","移至旁观"};
+        for(int i=0;i<3;++i) {
+            if(Button({366.f*i,42,364,37},categories[i],menu.category==i,true,23,tab)) {
+                menu.category=i;
+                menu.ResetList();
+            }
+        }
+        const Proposal type=proposals[menu.category];
+        const bool map=type==Proposal::Map;
+        const int count=map ? int(std::size(maps)) : OtherPlayers();
+        const float footer=118+48.f*std::clamp(count,1,pageSize);
+        Panel(79,footer-79+67+(count>pageSize ? 45 : 0),map ? "地图" : "玩家");
+        const int offset=RosterOffset(count,footer+67);
+        int row=0;
+        int selectedIndex=-1;
+        auto option=[&](int target, std::string_view name, std::string_view note, bool enabled, int peer=0) {
+            const Box area={7,116+48.f*row,width-14,45};
+            // Peer entries can change index between selection and submit.
+            // Resolve the ID against this frame's list, never a replacement row.
+            const bool selected=enabled && peer==menu.selectedPeer && (peer || menu.target==target);
+            if(Button(area,"",selected,enabled,23,row%2 ? dark : stripe)) {
+                menu.target=target;
+                menu.selectedPeer=peer;
+            }
+            Text({32,area.y,590,area.h},name,24,selected ? ink : enabled ? white : muted,0);
+            Text({655,area.y,405,area.h},note,22,selected ? ink : muted,1);
+            if(selected) selectedIndex=target;
+            ++row;
+        };
+        if(map) {
+            for(ArenaId id:maps) {
+                const bool current=app.arena.id==id;
+                option(int(id),ArenaName(id),current ? "当前地图" :
+                       id==ArenaId::DM1 ? "立体竞技场" : "测试平地",!current);
+            }
+        } else {
+            int index=0;
+            for(size_t i=0;i<app.bots.size();++i) {
+                const Bot &bot=app.bots[i];
+                if(bot.kicked || index++<offset) continue;
+                option(int(i),PlayerName(bot.peerId ? -bot.peerId : int(i)),
+                       bot.spectator ? "正在旁观" : "游戏中",type==Proposal::Kick || !bot.spectator,bot.peerId);
+                if(row==pageSize) break;
+            }
+            if(!row) Text({0,116,width,45},"没有可选玩家",23,muted);
+        }
+        const bool valid=selectedIndex>=0;
+        const int target=menu.selectedPeer ? -menu.selectedPeer : selectedIndex;
+        Text({26,footer,762,61},valid ? VoteTitle(type,target,app.network.Id()) :
+             map ? "请选择要更换的地图" : "请选择一名玩家",22,valid ? gold : muted,0);
+        if(Button({852,footer+10,230,41},"发起投票",false,valid,23,valid ? hover : dark)) {
+            app.StartVote(type,selectedIndex);
+            if(online || app.vote.active) {
+                menu={};
+                app.SetPaused(false);
+            }
+        }
+    }
+
+public:
+    PauseMenu(App &game, bool draw)
+        : app(game), r(game.r), menu(game.menu), paint(draw),
+          scale(std::min({std::max(r.height/1080.f,.76f),r.width/1190.f,r.height/640.f})),
+          left((r.width-width*scale)*.5f), top(53*scale) {}
+
+    void Run()
+    {
+        if(scale<=0) return;
+        if(paint) r.Rect(0,0,float(r.width),float(r.height),.10f,.06f,.025f,.12f);
+        if(Button({(r.width-left)/scale-40,-53,40,39},"X",false,true,25,tab)) {
+            app.SetPaused(false);
+            return;
+        }
+        constexpr const char *tabs[]={"游戏","玩家","服务器信息","发起投票","设置"};
+        for(int i=0;i<5;++i) {
+            float x=i==Menu::Settings ? width-179 : i*183.f;
+            if(Button({x,0,179,37},tabs[i],menu.page==i,true,26,tab)) {
+                menu.page=Menu::Page(i);
+                menu.ResetList();
+                return;
+            }
+        }
+        switch(menu.page) {
+        case Menu::Game:     GamePage(); break;
+        case Menu::Players:  Players(); break;
+        case Menu::Server:   Server(); break;
+        case Menu::Vote:     VotePage(); break;
+        case Menu::Settings: Settings(); break;
+        }
+    }
+};
+
+} // namespace
+
+void App::SetPaused(bool value)
+{
+    if(paused==value) return;
+    paused=value;
+    if(paused) console.Close();
+    chat.open=false;
+    emotes.Cancel();
+    audio.SetPaused(paused);
+    scoreboard=false;
+    inputFrame={};
+    input.SetGameplayCapture(!paused);
+}
+
+void App::UpdatePause()
+{
+    if(inputFrame.keysPressed[VK_ESCAPE]) {
+        if(!paused) menu={};
+        SetPaused(!paused);
+        return;
+    }
+    if(!inputFrame.mouseDown[0] || inputFrame.mousePressed[0]) menu.dragging=Menu::None;
+    if(inputFrame.keysPressed[VK_RETURN]) SetPaused(false);
+    else if(vote.active && !vote.choice && menu.page==Menu::Vote &&
+            (inputFrame.keysPressed[VK_F3] || inputFrame.keysPressed[VK_F4]))
+        CastVote(inputFrame.keysPressed[VK_F3]);
+    else if(inputFrame.mousePressed[0] || menu.dragging!=Menu::None) PauseMenu(*this,false).Run();
+}
+
+void App::DrawPause()
+{
+    PauseMenu(*this,true).Run();
+}
+
+void App::DrawVote()
+{
+    if(!vote.active || paused || console.open || scoreboard) return;
+    constexpr float yes[]={.58f,1,.48f,1}, no[]={1,.54f,.49f,1};
+    const float s=std::min({std::max(r.height/900.f,.72f),r.width/760.f,r.height/480.f});
+    const float x=14*s, y=123*s;
+    const bool online=network.Connected();
+    const std::string title=VoteTitle(vote.type,vote.target,network.Id());
+    const float w=std::max(338*s,r.MeasureText(title,22*s)+98*s);
+    r.RoundRect(x,y,w,(online ? 125 : 98)*s,10*s,panel);
+    r.Label(x+14*s,y+9*s,22*s,title,white,1.25f*s);
+    const std::string seconds=std::to_string(int(std::ceil(vote.remaining)))+" 秒";
+    const float right=x+w-14*s;
+    r.Label(right-r.MeasureText(seconds,20*s),y+10*s,20*s,seconds,gold,1.25f*s);
+    r.RoundRect(x+14*s,y+42*s,w-28*s,6*s,3*s,dark);
+    r.RoundRect(x+14*s,y+42*s,(w-28*s)*std::clamp(vote.remaining/15.f,0.f,1.f),6*s,3*s,gold);
+    if(online) r.Label(x+14*s,y+56*s,20*s,Tally(vote),white,1.25f*s);
+    const float actions=y+(online ? 87 : 60)*s;
+    if(vote.choice) {
+        r.Label(x+14*s,actions,22*s,vote.choice>0 ? "已赞成" : "已反对",vote.choice>0 ? yes : no,1.25f*s);
+    } else {
+        r.Label(x+14*s,actions,22*s,"F3  赞成",yes,1.25f*s);
+        const std::string_view against="F4  反对";
+        r.Label(right-r.MeasureText(against,22*s),actions,22*s,against,no,1.25f*s);
+    }
+}
+
+} // namespace tee

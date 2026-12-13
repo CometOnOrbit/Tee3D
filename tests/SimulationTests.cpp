@@ -1,6 +1,6 @@
-#include "../src/Simulation.h"
-#include "../src/Tuning.h"
-#include "../src/Motion.h"
+#include "Simulation.h"
+#include "Tuning.h"
+#include "Motion.h"
 
 #include <cstdio>
 #include <cstdlib>

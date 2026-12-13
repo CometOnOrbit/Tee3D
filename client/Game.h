@@ -1,0 +1,62 @@
+#pragma once
+
+#include "Simulation.h"
+#include "Input.h"
+#include "Renderer.h"
+#include "Audio.h"
+#include "Console.h"
+#include "Emotes.h"
+#include "Menu.h"
+#include "Vote.h"
+#include "Network.h"
+#include "Chat.h"
+
+namespace tee {
+
+struct App : Simulation {
+    HWND hwnd{};
+    Renderer r;
+    Input input;
+    Audio audio;
+    Console console;
+    EmoteWheel emotes;
+    Menu menu;
+    Vote vote;
+    NetworkClient network;
+    Chat chat;
+    int following{-1};
+    bool followFirst{};
+    void WatchInput();
+    bool FollowCamera();
+    bool localAdmin{};
+    int pendingSlot{};
+    void PlaySounds();
+    std::unique_ptr<Simulation> offline;
+    void ConnectRoom();
+    void DisconnectRoom();
+    void AdminCommand(std::string_view command,std::string_view arg);
+    void StartVote(Proposal type,int target);
+    void CastVote(bool yes);
+    void DrawVote();
+    void SetSpectator(bool value);
+    void ChangeMap(ArenaId id);
+    float volume{1.f}, fps{};
+    bool showFps{true};
+    void LoadSettings();
+    void SaveSettings() const;
+    bool paused{}, muted{};
+
+    void SetConsole(bool visible);
+    void SetPaused(bool value);
+    void UpdatePause();
+    void DrawPause();
+    void UpdateCamera();
+    void UpdateInput(float dt);
+    void DrawScene(bool hud = true);
+    void DrawHUD();
+    void Frame(float dt);
+};
+
+extern App* gApp;
+
+} // namespace tee

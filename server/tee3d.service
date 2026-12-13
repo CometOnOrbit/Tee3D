@@ -1,0 +1,25 @@
+[Unit]
+Description=Tee3D private arena
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/tee3d
+User=tee3d
+Group=tee3d
+ExecStart=/opt/tee3d/tee3d-server
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+MemoryMax=128M
+TasksMax=24
+LimitCORE=0
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,27 +1,23 @@
-# Tee 3D — 原生 Windows 对战 Demo
+# Tee 3D — 原生 3D 对战演示
 
-一个模块化的原生 Windows C++ / Direct3D 11 3D 对战 demo。渲染、角色与武器表现、游戏逻辑、Win32 相对鼠标输入和资源图集各自在独立源文件中实现；不使用网页容器或第三方游戏引擎。
+客户端和服务器是独立的 C++20 程序。启动客户端为本地 DM1，不会自动联网。Esc → 游戏 → 连接服务器加入「3d测试啦啦啦咯咯咯」，首位玩家创建房间，最多 8 人和 4 个训练机器人；断开连接回到本地场景。
 
-## 构建与运行
-
-需要 Visual Studio 2022（安装“使用 C++ 的桌面开发”组件）及 Windows 10/11 SDK。在项目目录运行：
-
-```bat
-build.bat
-build\Release\tee3d.exe
-```
-
-CMake 会把 `resources` 目录复制到 exe 旁边；启动时无需把工作目录切换到项目根目录。
+- `client/`：Windows 10/11，Win32、Raw Input、Direct3D 11、XAudio2、Schannel。Visual Studio 2022 安装 C++ 桌面组件，运行 `build.bat`。分发只需 `build/Release/tee3d.exe` 与同目录的 `resources/`。
+- `server/`：独立的 Linux C++ 房间进程，依赖系统 OpenSSL、pthread，不加载美术和声音，不需要 Python。Ubuntu 在安装 CMake、G++ 11+ 和 libssl-dev 后运行 `cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF`，再运行 `cmake --build build-linux --target tee3d-server`。用非 root 的 tee3d 账号启动，工作目录内需要 room.pem（证书和私钥）与 rcon.sha256（随机高熵口令的 SHA-256 十六进制校验值）。部署单元见 server/tee3d.service。更换证书后需更新 client/RoomPin.h 的 DER 指纹并重编客户端。
+- `shared/`：共用场景、碰撞、视角与序列化。服务端 50 Hz 推进，客户端只发输入和房间请求。TCP 21451，客户端固定地址 127.0.0.1，TLS 证书指纹校验。
+- `tests/`：`ctest --test-dir build -C Release --output-on-failure`。room_live 为独立可选联网测试，非默认目标。仅空闲测试房间允许加 --private-check，此测试还会执行换图和移除测试玩家。
+- `tools/read_dm1.py` 离线分析用户提供的 dm1.map。shared/Arena.cpp 是按图中平台、出生点和道具布局手工调整纵深的 3D 空岛版本，非通用 .map 加载器。原 Baseplate 仍可通过换图投票使用。
 
 ## 操作
 
-- `WASD` 移动，`Space` 跳跃
-- 鼠标相对移动瞄准；光标由游戏捕获，失去窗口焦点时恢复
-- 左键开火，右键发射/牵引钩子
-- 滚轮或 `1`–`5` 切换武器
-- `F5` 切换第三人称 / 第一人称（默认第三人称）
-- `Tab` 查看战况，`Esc` 退出
+- WASD 移动；空格起跳和二段跳；相对鼠标瞄准；左键使用当前道具，右键钩索，1–5 或滚轮切换。训练机器人不主动走动，被击败后约 3 秒重生。
+- F5 第一/第三人称；Ctrl + 滚轮或 +/- 调距离。Esc → 设置调音量、灵敏度、Zoom、垂直 FOV、实时数据。设置正常退出时保存至 %LOCALAPPDATA%\Tee3D\settings.txt。M 静音。
+- Shift 按住移动选择表情，松开发送，回中心取消。T 聊天，Enter 发送，Esc 取消；支持中文、粘贴、滚轮查看历史。本地只显示在本机。
+- Esc 暂停并释放鼠标。联网时房间不会暂停。Tab 看战况。Esc → 游戏 → 旁观，WASD 自由移动，空格上升、Ctrl 下降。鼠标左键或左右方向键切换跟随，F5 切换视角，鼠标右键恢复自由旁观。
+- Esc → 发起投票：换图、踢人、移至旁观。15 秒内 F3 赞成 / F4 反对，真人过半赞成才执行，机器人不投票。离线只有本地一票。
+- F1 控制台：help、status、connect、disconnect、volume、sensitivity、fps、zoom 等。管理员先输入 `rcon_auth <密码>`，然后才能使用 give all、kick ID、force_vote yes/no、map dm1/baseplate、reset、respawn。真人 ID 1–8，机器人 101–104。输入 rcon_logout 注销；断开后须重新认证。
+- 客户端不包含口令。管理员本机独立存放在 %LOCALAPPDATA%\Tee3D\Admin，RCON.txt 内为完整认证指令，请勿打包分享该目录。
 
-## Demo 内容
+## 画面检查
 
-采用 Teeworlds 原版 `default` Tee 及游戏 atlas 资源，提供开阔的测试 baseplate、红蓝 bot、武器与拾取物，以及玩家/bot 对战和重生玩法。可执行文件旁的 `resources` 目录包含所需贴图及其授权说明。
+`tee3d.exe --gallery captures` 使用客户端原生绘制路径导出场景；末尾可加 `--warp`。使用 `tools/record_demo.ps1` 生成慢动作录像。

@@ -1,77 +1,122 @@
 cmake_minimum_required(VERSION 3.20)
 project(tee3d LANGUAGES CXX)
-
 include(CTest)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-add_compile_definitions(UNICODE _UNICODE)
 if(MSVC)
-    add_compile_options(/W4 /permissive- /EHsc /utf-8 /MP)
+    add_compile_options(/W4 /permissive- /EHsc /utf-8 /MP3)
+    add_compile_definitions(UNICODE _UNICODE)
 endif()
 
 add_library(tee_simulation STATIC
-    src/Camera.cpp
-    src/Hook.cpp
-    src/Impacts.cpp
-    src/TargetPhysics.cpp
-    src/Movement.cpp
-    src/Motion.cpp
-    src/Simulation.cpp
-    src/SimulationCombat.cpp
+    shared/Arena.cpp
+    shared/Terrain.cpp
+    shared/Camera.cpp
+    shared/Hook.cpp
+    shared/Impacts.cpp
+    shared/TargetPhysics.cpp
+    shared/Movement.cpp
+    shared/Motion.cpp
+    shared/Simulation.cpp
+    shared/SimulationCombat.cpp
 )
-target_include_directories(tee_simulation PUBLIC src)
+target_include_directories(tee_simulation PUBLIC shared)
+
+if(UNIX OR BUILD_TESTING)
+    add_library(tee_room STATIC server/Room.cpp server/Controller.cpp)
+    target_link_libraries(tee_room PUBLIC tee_simulation)
+endif()
+if(UNIX)
+    find_package(OpenSSL REQUIRED)
+    find_package(Threads REQUIRED)
+    add_executable(tee3d-server server/main.cpp)
+    target_link_libraries(tee3d-server PRIVATE tee_room OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
+endif()
 if(BUILD_TESTING)
-    add_executable(tee3d_tests tests/SimulationTests.cpp)
-    target_link_libraries(tee3d_tests PRIVATE tee_simulation)
-    add_test(NAME simulation COMMAND tee3d_tests)
-    add_executable(impact_tests tests/ImpactTests.cpp)
-    target_link_libraries(impact_tests PRIVATE tee_simulation)
-    add_test(NAME impacts COMMAND impact_tests)
-    add_executable(motion_tests tests/MotionTests.cpp)
-    target_link_libraries(motion_tests PRIVATE tee_simulation)
-    add_test(NAME motion COMMAND motion_tests)
+    foreach(suite Simulation Impact Motion Arena Room Controller)
+        string(TOLOWER "${suite}" name)
+        add_executable(${name}_tests tests/${suite}Tests.cpp)
+        target_link_libraries(${name}_tests PRIVATE tee_room)
+        add_test(NAME ${name} COMMAND ${name}_tests)
+    endforeach()
+endif()
+if(NOT WIN32)
+    return()
 endif()
 
+# Collect non-ASCII UI text without a script runtime or a bundled font.
+# Reconfigure on changes, but only rebuild the atlas code when text changes.
+set(UI_TEXT "")
+foreach(source Pause.cpp Vote.cpp Game.cpp HUD.cpp Emotes.cpp Console.cpp Network.h Network.cpp Chat.cpp)
+    set(path "${CMAKE_CURRENT_SOURCE_DIR}/client/${source}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+    file(READ "${path}" content)
+    string(REGEX REPLACE "[ -~\t\r\n]" "" non_ascii "${content}")
+    string(APPEND UI_TEXT "${non_ascii}")
+endforeach()
+configure_file(client/GlyphSet.h.in generated/GlyphSet.h @ONLY)
+
 add_library(tee_renderer STATIC
-    src/Renderer.cpp
-    src/Geometry.cpp
-    src/HookGeometry.cpp
-    src/Images.cpp
-    src/Overlay.cpp
-    src/assets/AssetPack.cpp
+    client/Renderer.cpp
+    client/Geometry.cpp
+    client/HookGeometry.cpp
+    client/Images.cpp
+    client/Overlay.cpp
+    client/EmoteAtlas.cpp
+    client/assets/AssetPack.cpp
 )
+target_include_directories(tee_renderer PUBLIC client shared PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(tee_renderer PUBLIC d3d11 dxgi d3dcompiler windowscodecs ole32 gdi32 user32)
-add_library(tee_audio STATIC src/Audio.cpp)
-target_include_directories(tee_audio PUBLIC src)
+add_library(tee_audio STATIC client/Audio.cpp)
+target_include_directories(tee_audio PUBLIC client shared)
 target_link_libraries(tee_audio PUBLIC xaudio2 ole32)
+add_library(tee_client STATIC
+    client/Game.cpp
+    client/Input.cpp
+    client/Pause.cpp
+    client/Console.cpp
+    client/Emotes.cpp
+    client/Vote.cpp
+    client/Network.cpp
+    client/Transport.cpp
+    client/Admin.cpp
+    client/Settings.cpp
+    client/Chat.cpp
+    client/Spectate.cpp
+)
+target_include_directories(tee_client PUBLIC client)
+target_link_libraries(tee_client PUBLIC tee_simulation tee_renderer tee_audio ws2_32 secur32 crypt32 bcrypt)
 if(BUILD_TESTING)
-    add_executable(pause_tests tests/PauseTests.cpp src/Pause.cpp src/Input.cpp src/Game.cpp)
-    target_link_libraries(pause_tests PRIVATE tee_simulation tee_renderer tee_audio)
-    add_test(NAME pause COMMAND pause_tests)
+    foreach(suite Pause Console Session)
+        string(TOLOWER "${suite}" name)
+        add_executable(${name}_tests tests/${suite}Tests.cpp)
+        target_link_libraries(${name}_tests PRIVATE tee_client)
+        add_test(NAME ${name} COMMAND ${name}_tests)
+    endforeach()
+    add_executable(room_live EXCLUDE_FROM_ALL tests/RoomLive.cpp)
+    target_link_libraries(room_live PRIVATE tee_client)
     add_executable(audio_tests tests/AudioTests.cpp)
     target_link_libraries(audio_tests PRIVATE tee_audio tee_simulation)
     add_test(NAME audio COMMAND audio_tests "${CMAKE_CURRENT_SOURCE_DIR}/resources/audio" 100)
 endif()
 
 add_executable(tee3d WIN32
-    src/main.cpp
-    src/Game.cpp
-    src/Pause.cpp
-    src/Scene.cpp
-    src/TeeRenderer.cpp
-    src/Props.cpp
-    src/Mallet.cpp
-    src/Effects.cpp
-    src/Blast.cpp
-    src/Beam.cpp
-    src/HookRenderer.cpp
-    src/Preview.cpp
-    src/Showcase.cpp
-    src/HUD.cpp
-    src/Input.cpp
+    client/main.cpp
+    client/Landscape.cpp
+    client/Scene.cpp
+    client/TeeRenderer.cpp
+    client/Props.cpp
+    client/Mallet.cpp
+    client/Effects.cpp
+    client/Blast.cpp
+    client/Beam.cpp
+    client/HookRenderer.cpp
+    client/Preview.cpp
+    client/Showcase.cpp
+    client/HUD.cpp
 )
-target_link_libraries(tee3d PRIVATE tee_simulation tee_renderer tee_audio shell32)
+target_link_libraries(tee3d PRIVATE tee_client shell32)
 
 add_custom_command(TARGET tee3d POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory

@@ -1,0 +1,251 @@
+#include "Game.h"
+#include "Protocol.h"
+#include "Transport.h"
+#include <atomic>
+#include <mutex>
+#include <sstream>
+#include <thread>
+
+namespace tee {
+namespace {
+constexpr char Host[]="127.0.0.1";
+constexpr int Port=21451;
+struct ControlsState {
+    int down{},edge{},slot{},view{},emote{-1};
+    float yaw{},pitch{},zoom{6.75f};
+    std::string Consume() {
+        std::ostringstream line;
+        line.imbue(std::locale::classic());
+        line<<"i "<<(down|edge)<<' '<<slot<<' '<<view<<' '<<emote<<' '<<yaw<<' '<<pitch<<' '<<zoom;
+        edge=slot=0;
+        emote=-1;
+        return line.str();
+    }
+};
+}
+
+struct NetworkClient::Session {
+    std::atomic_bool stop{};
+    std::mutex mutex;
+    int number{};
+    int ping{-1};
+    std::string error;
+    std::deque<std::string> frames,commands;
+    ControlsState input;
+    bool haveInput{};
+
+    void Run() {
+        Transport transport;
+        std::string packet;
+        if(!transport.Connect(Host,Port) || stop || !transport.Receive(packet)) {
+            Fail("连接失败，请重试");
+            return;
+        }
+        if(packet=="full") { Fail("房间已满"); return; }
+        if(packet.size()<8 || packet.substr(0,6)!="hello " || packet[6]<'1' ||
+           packet[6]>'8' || packet.substr(8)!=RoomName) {
+            Fail("服务器版本不匹配");
+            return;
+        }
+        const int assigned=packet[6]-'0';
+        int untilSample=0;
+        // The host's 50 Hz snapshots pace outgoing input, independent of
+        // refresh rate. Only swap bounded queues while holding the mutex.
+        while(!stop && transport.Receive(packet)) {
+            if(packet=="removed") { Fail("已离开房间"); return; }
+            std::deque<std::string> outgoing;
+            {
+                std::scoped_lock guard(mutex);
+                if(stop) return;
+                number=assigned;
+                if(--untilSample<=0) {
+                    ping=transport.Ping();
+                    untilSample=12;
+                }
+                if(frames.size()>=8) frames.pop_front();
+                frames.push_back(std::move(packet));
+                outgoing.swap(commands);
+                if(haveInput) outgoing.push_back(input.Consume());
+            }
+            for(auto &line:outgoing) {
+                if(stop) return;
+                const bool ok=transport.Send(line);
+                SecureZeroMemory(line.data(),line.size());
+                if(!ok) { Fail("连接已断开"); return; }
+            }
+        }
+        Fail("连接已断开");
+    }
+    void Fail(const char *reason) {
+        std::scoped_lock guard(mutex);
+        error=reason;
+    }
+};
+
+NetworkClient::~NetworkClient() { Disconnect(); }
+
+void NetworkClient::Connect()
+{
+    if(link) return;
+    status="正在连接";
+    link=std::make_shared<Session>();
+    // This worker only owns a session, never a pointer into App or D3D.
+    std::thread([session=link] {
+        try { session->Run(); }
+        catch(...) { session->Fail("连接失败"); }
+    }).detach();
+}
+
+void NetworkClient::Disconnect()
+{
+    if(link) link->stop=true;
+    link.reset();
+    id=0;
+    pingMs=-1;
+    status.clear();
+}
+
+void NetworkClient::Command(std::string line)
+{
+    if(!Connected() || line.size()>512) return;
+    std::scoped_lock guard(link->mutex);
+    if(link->commands.size()<24) link->commands.push_back(std::move(line));
+}
+
+void NetworkClient::Controls(App &app,bool blocked,int emote)
+{
+    if(!Connected()) return;
+    std::scoped_lock guard(link->mutex);
+    auto &c=link->input;
+    c.down=0;
+    c.yaw=app.yaw;
+    c.pitch=app.pitch;
+    c.zoom=app.cameraDistance;
+    c.view=app.firstPerson;
+    link->haveInput=true;
+    if(app.pendingSlot) c.slot=std::exchange(app.pendingSlot,0);
+    if(blocked) { c.edge=0; return; }
+    const auto &f=app.inputFrame;
+    const auto &k=f.keysDown;
+    c.down=k['W']+2*k['A']+4*k['S']+8*k['D']+16*k[VK_SPACE]+32*k[VK_CONTROL]+
+           128*f.mouseDown[0]+256*f.mouseDown[1];
+    c.edge|=64*f.keysPressed[VK_SPACE]+512*f.mousePressed[0]+1024*f.mousePressed[1];
+    if(emote>=0) c.emote=emote;
+}
+
+void NetworkClient::Poll(App &app)
+{
+    if(!link) return;
+    std::deque<std::string> frames;
+    std::string error;
+    int number;
+    {
+        std::scoped_lock guard(link->mutex);
+        frames.swap(link->frames);
+        number=link->number;
+        pingMs=link->ping;
+        error=link->error;
+    }
+    auto failure=[&](std::string_view text){
+        app.DisconnectRoom();
+        status=text;
+        app.SetMessage(status);
+        app.console.Notice("Room disconnected.",true);
+    };
+    if(!error.empty()) { failure(error); return; }
+    for(const auto &packet:frames) {
+        const auto end=packet.find('\n');
+        Vote v;
+        int map,kind;
+        std::istringstream h(packet.substr(0,end));
+        h.imbue(std::locale::classic());
+        if(end==packet.npos || end>300 ||
+           !(h>>map>>kind>>v.target>>v.remaining>>v.yes>>v.no>>v.total>>v.choice) ||
+           map<0 || map>1 || kind<0 || kind>2) {
+            failure("服务器数据错误");
+            return;
+        }
+        v.type=Proposal(kind);
+        v.active=v.remaining>0;
+        std::string notice;
+        std::getline(h>>std::ws,notice);
+        const bool joined=!id;
+        if(joined) {
+            id=number;
+            app.chat={};
+            app.input.SetGameplayCapture(!app.paused && !app.console.open);
+            app.localAdmin=false;
+            app.offline=std::make_unique<Simulation>(static_cast<Simulation &>(app));
+            app.offline->inputFrame={};
+            status="已连接   "+std::string(Host)+":"+std::to_string(Port)+"   #"+std::to_string(id);
+            app.console.Notice("Joined room as Player #"+std::to_string(id));
+        }
+        const bool changed=joined || map!=int(app.arena.id);
+        const float yaw=app.yaw,pitch=app.pitch;
+        if(changed) {
+            const float sensitivity=app.sensitivity,zoom=app.cameraDistance;
+            const bool first=app.firstPerson;
+            app.InitWorld(ArenaId(map));
+            app.sensitivity=sensitivity;
+            app.cameraDistance=zoom;
+            app.firstPerson=first;
+            app.emotes={};
+            app.menu.ResetList();
+        }
+        const bool observer=app.spectator;
+        wire::Reader data{std::string_view(packet).substr(end+1)};
+        try {
+            wire::Transfer(data,app);
+            if(!data.data.empty()) throw wire::Reader::Invalid{};
+        } catch(const wire::Reader::Invalid &) {
+            failure("服务器数据错误");
+            return;
+        }
+        if(!changed && observer==app.spectator) {
+            // Do not rewind the local mouse to the delayed server view.
+            app.yaw=yaw;
+            app.pitch=pitch;
+        }
+        if(app.vote.active && !v.active) app.menu.ClearSelection();
+        app.vote=v;
+        if(notice.starts_with("chat ") && notice.size()>7 && notice[5]>='1' && notice[5]<='8') {
+            app.chat.Receive(notice[5]-'0',std::string_view(notice).substr(7));
+        } else if(!notice.empty()) {
+            app.console.Notice(notice);
+            app.SetMessage(notice);
+        }
+        if(!app.paused && !app.console.open) app.PlaySounds();
+        app.sounds.clear();
+        app.UpdateCamera();
+    }
+}
+
+void App::ConnectRoom()
+{
+    if(network.Connected() || network.Connecting()) return;
+    localAdmin=false;
+    network.Connect();
+    console.Notice("Connecting to room...");
+}
+
+void App::DisconnectRoom()
+{
+    network.Disconnect();
+    localAdmin=false;
+    pendingSlot=0;
+    if(offline) {
+        chat={};
+        input.SetGameplayCapture(!paused && !console.open);
+        const float sens=sensitivity;
+        static_cast<Simulation &>(*this)=std::move(*offline);
+        sensitivity=sens;
+        offline.reset();
+        vote={};
+        emotes={};
+        menu={};
+        UpdateCamera();
+    }
+    console.Notice("Local play.");
+}
+
+} // namespace tee

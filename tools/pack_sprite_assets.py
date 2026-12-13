@@ -182,7 +182,7 @@ def generate_cpp(tee, game):
         '} // namespace tee3d::assets',
         '',
     ]
-    (ROOT / "src/assets/AssetPack.cpp").write_text("\n".join(out), encoding="utf-8")
+    (ROOT / "client/assets/AssetPack.cpp").write_text("\n".join(out), encoding="utf-8")
 
 
 def main():

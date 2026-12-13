@@ -1,0 +1,184 @@
+#include "Controller.h"
+#include <openssl/ssl.h>
+#include <openssl/sha.h>
+#include <arpa/inet.h>
+#include <netinet/tcp.h>
+#include <poll.h>
+#include <unistd.h>
+#include <atomic>
+#include <chrono>
+#include <csignal>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <mutex>
+#include <thread>
+
+namespace {
+using namespace std::chrono_literals;
+constexpr char Name[]="3d测试啦啦啦咯咯咯";
+std::string verifier;
+
+bool Authenticate(std::string_view password)
+{
+    if(password.empty() || verifier.size()!=64) return false;
+    unsigned char digest[SHA256_DIGEST_LENGTH];
+    SHA256(reinterpret_cast<const unsigned char*>(password.data()),password.size(),digest);
+    char hex[65]={};
+    for(size_t i=0;i<sizeof(digest);++i) std::snprintf(hex+2*i,3,"%02x",digest[i]);
+    return CRYPTO_memcmp(hex,verifier.data(),64)==0;
+}
+
+tee::Controller room(Authenticate);
+std::mutex lock;
+std::atomic<int> sockets{};
+uint64_t frame{};
+int users{};
+
+// Each socket is owned by a single thread. TLS and network backpressure
+// never hold the game lock. Slow readers skip old frames instead of queuing.
+bool Receive(SSL *session,void *bytes,int length)
+{
+    char *p=static_cast<char*>(bytes);
+    while(length>0) {
+        const int n=SSL_read(session,p,length);
+        if(n<=0) return false;
+        p+=n;
+        length-=n;
+    }
+    return true;
+}
+
+bool Send(SSL *session,std::string_view data)
+{
+    if(data.empty() || data.size()>65536) return false;
+    uint32_t count=htonl(uint32_t(data.size()));
+    std::string packet(reinterpret_cast<char*>(&count),4);
+    packet+=data;
+    return SSL_write(session,packet.data(),int(packet.size()))==int(packet.size());
+}
+
+void Play(SSL *session,int fd,int id)
+{
+    if(!id) { Send(session,"full"); return; }
+    if(!Send(session,"hello "+std::to_string(id)+" "+Name)) return;
+    uint64_t last=0;
+    for(;;) {
+        std::string packet;
+        bool removed;
+        {
+            std::scoped_lock guard(lock);
+            removed=room.Kicked(id);
+            if(!removed && frame!=last) {
+                packet=room.Frame(id);
+                last=frame;
+            }
+        }
+        if(removed) { Send(session,"removed"); return; }
+        if(!packet.empty() && !Send(session,packet)) return;
+        pollfd wait{fd,POLLIN,0};
+        if(!SSL_pending(session)) {
+            const int ready=poll(&wait,1,5);
+            if(ready<0 || (wait.revents&(POLLERR|POLLHUP|POLLNVAL))) return;
+            if(!ready) continue;
+        }
+        uint32_t n;
+        if(!Receive(session,&n,4)) return;
+        n=ntohl(n);
+        if(!n || n>512) return;
+        std::string input(n,0);
+        if(!Receive(session,input.data(),int(n))) return;
+        {
+            std::scoped_lock guard(lock);
+            room.Command(id,input);
+        }
+        OPENSSL_cleanse(input.data(),input.size());
+    }
+}
+
+void Client(SSL_CTX *context,int fd)
+{
+    timeval timeout{5,0};
+    int yes=1;
+    setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout));
+    setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof(timeout));
+    setsockopt(fd,IPPROTO_TCP,TCP_NODELAY,&yes,sizeof(yes));
+    SSL *session=SSL_new(context);
+    if(session && SSL_set_fd(session,fd) && SSL_accept(session)==1) {
+        int id=0;
+        try {
+            {
+                std::scoped_lock guard(lock);
+                id=room.Join();
+                if(id) ++users;
+            }
+            Play(session,fd,id);
+        } catch(const std::exception &) {
+            // Reject this connection without logging user commands.
+        }
+        if(id) {
+            std::scoped_lock guard(lock);
+            room.Leave(id);
+            --users;
+        }
+        SSL_shutdown(session);
+    }
+    SSL_free(session);
+    close(fd);
+    --sockets;
+}
+
+void SimulationLoop()
+{
+    auto wake=std::chrono::steady_clock::now();
+    for(;;) {
+        {
+            std::scoped_lock guard(lock);
+            if(users) {
+                room.Tick();
+                ++frame;
+            }
+        }
+        wake=std::max(wake+20ms,std::chrono::steady_clock::now());
+        std::this_thread::sleep_until(wake);
+    }
+}
+}
+
+int main(int argc,char **argv)
+{
+    std::signal(SIGPIPE,SIG_IGN);
+    std::ifstream("rcon.sha256")>>verifier;
+    SSL_CTX *ctx=SSL_CTX_new(TLS_server_method());
+    if(!ctx || verifier.size()!=64 ||
+       SSL_CTX_set_min_proto_version(ctx,TLS1_2_VERSION)!=1 ||
+       SSL_CTX_use_certificate_chain_file(ctx,"room.pem")!=1 ||
+       SSL_CTX_use_PrivateKey_file(ctx,"room.pem",SSL_FILETYPE_PEM)!=1 ||
+       SSL_CTX_check_private_key(ctx)!=1) {
+        std::fputs("Missing room certificate, private key or RCON verifier.\n",stderr);
+        return 1;
+    }
+    const int server=socket(AF_INET,SOCK_STREAM,0);
+    int reuse=1;
+    setsockopt(server,SOL_SOCKET,SO_REUSEADDR,&reuse,sizeof(reuse));
+    sockaddr_in addr{};
+    addr.sin_family=AF_INET;
+    const bool localCheck=argc==2 && std::string_view(argv[1])=="--check-local";
+    addr.sin_addr.s_addr=htonl(localCheck?INADDR_LOOPBACK:INADDR_ANY);
+    addr.sin_port=htons(localCheck?21452:21451);
+    if(bind(server,reinterpret_cast<sockaddr*>(&addr),sizeof(addr)) || listen(server,16)) {
+        std::perror("Tee3D listen");
+        return 2;
+    }
+    std::printf("%s TCP %d\n",Name,int(ntohs(addr.sin_port)));
+    std::fflush(stdout);
+    std::thread(SimulationLoop).detach();
+    for(;;) {
+        const int fd=accept(server,nullptr,nullptr);
+        if(fd<0) { if(errno==EINTR) continue; return 3; }
+        if(sockets>=16) { close(fd); continue; }
+        ++sockets;
+        try { std::thread(Client,ctx,fd).detach(); }
+        catch(...) { --sockets; close(fd); }
+    }
+}

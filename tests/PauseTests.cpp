@@ -72,12 +72,12 @@ void PointerMenu()
     CHECK(app.paused);
     app.r.width=1440;
     app.r.height=900;
-    app.inputFrame.cursorX=720;
-    app.inputFrame.cursorY=517;
+    app.inputFrame.cursorX=1098;
+    app.inputFrame.cursorY=141;
     app.UpdateInput(.1f);
     MSG close{};
     CHECK(PeekMessageW(&close,app.hwnd,WM_CLOSE,WM_CLOSE,PM_REMOVE));
-    app.inputFrame.cursorY=450;
+    app.inputFrame.cursorX=887;
     app.UpdateInput(.1f);
     CHECK(!app.paused && !app.input.IsActive() && !app.inputFrame.mousePressed[0]);
     message(WM_KEYDOWN,'A',LPARAM(1)<<30);
@@ -86,11 +86,140 @@ void PointerMenu()
     DestroyWindow(app.hwnd);
 }
 
+void MenuActions()
+{
+    tee::App app;
+    app.InitWorld();
+    CHECK(!app.network.Connected() && !app.network.Connecting());
+    app.r.width=1920;
+    app.r.height=1080;
+    app.SetPaused(true);
+    auto click=[&](int x,int y) {
+        CHECK(app.paused);
+        app.inputFrame={};
+        app.inputFrame.mousePressed[0]=true;
+        app.inputFrame.cursorX=x;
+        app.inputFrame.cursorY=y;
+        app.UpdateInput(.01f);
+    };
+    click(685,71);
+    CHECK(app.menu.page==tee::Menu::Players);
+    click(868,71);
+    CHECK(app.menu.page==tee::Menu::Server);
+    click(1420,71);
+    CHECK(app.menu.page==tee::Menu::Settings);
+    click(721,191);
+    CHECK(app.volume<1.f);
+    click(993,191);
+    CHECK(std::abs(app.volume-.5f)<.001f);
+    app.inputFrame.mousePressed[0]=false;
+    app.inputFrame.mouseDown[0]=true;
+    app.inputFrame.cursorX=1300; // Drag past the right edge of the track.
+    app.UpdateInput(.01f);
+    CHECK(app.volume==1.f);
+    click(1372,253);
+    CHECK(app.sensitivity>.0032f);
+    click(1372,314);
+    CHECK(app.cameraDistance>6.75f);
+    click(1372,375);
+    CHECK(app.r.fovDegrees==57.f && app.r.proj.m[1][1]>0);
+    click(1335,439);
+    CHECK(app.r.fovDegrees==56.f && app.cameraDistance==6.75f && app.showFps);
+    click(502,71);
+    click(501,169);
+    CHECK(!app.paused && app.spectator);
+    app.SetPaused(true);
+    click(682,169);
+    CHECK(!app.paused && !app.spectator);
+
+    app.SetPaused(true);
+    click(1050,71);
+    CHECK(app.menu.page==tee::Menu::Vote);
+    click(625,190); // Current map is disabled.
+    click(1380,296);
+    CHECK(app.paused && !app.vote.active);
+    click(625,238);
+    click(1380,296);
+    CHECK(!app.paused && app.vote.active && app.vote.type==tee::Proposal::Map);
+    CHECK(app.vote.target==int(tee::ArenaId::DM1));
+    app.CastVote(false);
+    CHECK(!app.vote.active && app.arena.id==tee::ArenaId::Baseplate);
+
+    app.SetPaused(true);
+    click(1050,71);
+    click(965,112);
+    click(625,190);
+    click(1380,393);
+    CHECK(!app.paused && app.vote.active && app.vote.type==tee::Proposal::Kick && app.vote.target==0);
+    app.CastVote(true);
+    CHECK(app.bots[0].kicked);
+
+    app.SetPaused(true);
+    click(1050,71);
+    click(1325,112);
+    click(625,190); // First visible row now represents bot 1, not bot 0.
+    click(1380,345);
+    CHECK(!app.paused && app.vote.active && app.vote.type==tee::Proposal::Spectate && app.vote.target==1);
+    app.CastVote(true);
+    CHECK(app.bots[1].spectator);
+}
+
+void RosterChanges()
+{
+    // Exercise the real menu layout with synthetic peers, no connection.
+    tee::App app;
+    app.InitWorld();
+    app.r.width=1920;
+    app.r.height=1080;
+    app.SetPaused(true);
+    for(int id=51;id<=55;++id) {
+        tee::Bot peer;
+        peer.peerId=id;
+        app.bots.push_back(peer);
+    }
+    auto click=[&](int x,int y) {
+        CHECK(app.paused);
+        app.inputFrame={};
+        app.inputFrame.mousePressed[0]=true;
+        app.inputFrame.cursorX=x;
+        app.inputFrame.cursorY=y;
+        app.UpdateInput(.01f);
+    };
+    click(685,71); // Player list
+    click(1080,600);
+    CHECK(app.menu.rosterPage==1);
+    click(1050,71); // Vote
+    click(965,112); // Kick
+    CHECK(app.menu.rosterPage==0);
+    click(1080,592); // Next page
+    CHECK(app.menu.rosterPage==1);
+    click(625,190);
+    CHECK(app.menu.selectedPeer==54);
+    app.bots[7].peerId=99; // The selected person left, replaced at the same index.
+    click(1380,296);
+    CHECK(app.paused && !app.vote.active);
+    click(816,592); // Previous page
+    CHECK(app.menu.rosterPage==0 && app.menu.target==-1 && !app.menu.selectedPeer);
+    click(625,190);
+    click(1380,535);
+    CHECK(!app.paused && app.vote.active && app.vote.type==tee::Proposal::Kick && app.vote.target==0);
+    app.SetPaused(true);
+    click(1050,71);
+    app.vote.choice=1;
+    click(1100,239); // The other vote button is disabled once the vote is cast.
+    CHECK(app.vote.active && app.vote.choice==1);
+    app.vote.choice=0;
+    click(1100,239);
+    CHECK(!app.vote.active && !app.bots[0].kicked);
+}
+
 } // namespace
 
 int main()
 {
     FrozenScene();
     PointerMenu();
+    MenuActions();
+    RosterChanges();
     std::puts("Pause checks passed");
 }

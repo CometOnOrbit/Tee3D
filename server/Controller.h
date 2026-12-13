@@ -1,0 +1,52 @@
+#pragma once
+#include "Room.h"
+#include "Vote.h"
+#include <deque>
+#include <functional>
+#include <optional>
+
+namespace tee {
+
+// One owner calls these methods on the simulation thread. The transport
+// supplies the sender's seat, never an id parsed from the command text.
+struct Controller {
+    explicit Controller(std::function<bool(std::string_view)> verify);
+    int Join();
+    void Leave(int id);
+    bool Kicked(int id) const;
+    void Command(int id,std::string_view line);
+    void Tick();
+    std::string Frame(int id);
+
+private:
+    using TickNumber=uint64_t;
+    struct Player {
+        bool occupied{},kicked{},admin{};
+        TickNumber lastInput{},window{},nextAuth{},nextObserve{},nextVote{},nextChat{};
+        unsigned commands{};
+        std::deque<std::string> notices;
+        void Notify(std::string_view notice);
+    };
+    struct Ballot {
+        Proposal type{};
+        int target{};
+        TickNumber deadline{};
+        // 2 = joined after the ballot started; 0 = undecided; +/-1 = cast.
+        std::array<int,Room::MaxUsers+1> votes{};
+        int yes{},no{},total{};
+    };
+    std::array<Player,Room::MaxUsers+1> players;
+    Room room;
+    std::function<bool(std::string_view)> verifyPassword;
+    TickNumber now{};
+    std::optional<Ballot> ballot;
+
+    void Load(ArenaId map,bool reset);
+    void Broadcast(std::string_view text);
+    void Remove(int id);
+    void Propose(int id,int kind,int target);
+    void Vote(int id,int choice);
+    void Resolve(bool passed);
+    void Apply(Proposal type,int target);
+};
+} // namespace tee

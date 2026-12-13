@@ -1,0 +1,339 @@
+#include "Controller.h"
+#include "Protocol.h"
+#include "Tuning.h"
+#include <charconv>
+#include <iomanip>
+#include <sstream>
+
+namespace tee {
+namespace {
+constexpr uint64_t Second=uint64_t(tuning::TickRate);
+constexpr int BotCount=4;
+constexpr int BotId=101;
+
+// Parse borrowed spans. No transcript of console commands or passwords
+// is kept on the server. Chat is explicitly encoded as UTF-8 hex.
+struct Words {
+    std::array<std::string_view,8> token{};
+    size_t count{};
+    explicit Words(std::string_view line)
+    {
+        while(!line.empty()) {
+            const size_t start=line.find_first_not_of(' ');
+            if(start==line.npos) break;
+            if(count==token.size()) { count=0; break; }
+            line.remove_prefix(start);
+            const size_t end=line.find(' ');
+            token[count++]=line.substr(0,end);
+            if(end==line.npos) break;
+            line.remove_prefix(end);
+        }
+    }
+
+    template<class T> bool Read(size_t index,T &out) const
+    {
+        const auto word=token[index];
+        if(word.empty()) return false;
+        const auto end=word.data()+word.size();
+        auto result=std::from_chars(word.data(),end,out);
+        return result.ec==std::errc{} && result.ptr==end;
+    }
+};
+
+bool ValidChat(std::string_view hex)
+{
+    if(hex.empty() || hex.size()>240 || hex.size()%2) return false;
+    uint32_t cp=0,minimum=0;
+    int left=0;
+    for(size_t i=0;i<hex.size();i+=2) {
+        unsigned byte{};
+        const auto begin=hex.data()+i;
+        const auto parsed=std::from_chars(begin,begin+2,byte,16);
+        if(parsed.ec!=std::errc{} || parsed.ptr!=begin+2) return false;
+        if(left) {
+            if((byte&0xc0)!=0x80) return false;
+            cp=(cp<<6)|(byte&63);
+            --left;
+        } else if(byte<128) {
+            cp=byte;
+            minimum=0;
+        } else if(byte>=0xc2 && byte<=0xf4) {
+            left=byte<0xe0 ? 1 : byte<0xf0 ? 2 : 3;
+            minimum=left==1 ? 0x80 : left==2 ? 0x800 : 0x10000;
+            cp=byte&(0x3fu>>left);
+        } else return false;
+        if(!left && (cp<minimum || cp>0x10ffff || (cp>=0xd800 && cp<=0xdfff) ||
+           cp<32 || (cp>=0x7f && cp<=0x9f) || cp==0x2028 || cp==0x2029)) return false;
+    }
+    return !left;
+}
+
+bool Controls(Room::Seat &seat,const Words &args)
+{
+    int mask,slot,view,emote;
+    float yaw,pitch,zoom;
+    if(args.count!=8 || !args.Read(1,mask) || !args.Read(2,slot) ||
+       !args.Read(3,view) || !args.Read(4,emote) || !args.Read(5,yaw) ||
+       !args.Read(6,pitch) || !args.Read(7,zoom)) return false;
+    if(!(mask>=0 && mask<=2047 && slot>=0 && slot<=WeaponCount &&
+         view>=0 && view<=1 && emote>=-1 && emote<16 &&
+         yaw>=-3.142f && yaw<=3.142f && pitch>=-1.571f && pitch<=1.571f &&
+         zoom>=4.649f && zoom<=11.f)) return false;
+
+    Simulation &s=seat.game;
+    InputFrame &in=s.inputFrame;
+    s.yaw=yaw;
+    s.pitch=pitch;
+    s.cameraDistance=zoom;
+    s.firstPerson=view!=0;
+    int bit=1;
+    for(int key:std::array<int,6>{'W','A','S','D',VK_SPACE,VK_CONTROL}) {
+        in.keysDown[key]=(mask&bit)!=0;
+        bit*=2;
+    }
+    // Multiple packets can arrive per tick. Keep press edges even when
+    // the button was already released by the most recent packet.
+    in.keysPressed[VK_SPACE]|=(mask&64)!=0;
+    in.mouseDown[0]=(mask&128)!=0;
+    in.mouseDown[1]=(mask&256)!=0;
+    in.mousePressed[0]|=(mask&512)!=0;
+    in.mousePressed[1]|=(mask&1024)!=0;
+    if(slot>0)
+        for(int i=1;i<=WeaponCount;++i) in.keysPressed['0'+i]=i==slot;
+    if(emote>=0 && !s.spectator && s.respawn<=0) {
+        seat.emote=emote;
+        seat.emoteLeft=2.15f;
+    }
+    return true;
+}
+} // namespace
+
+Controller::Controller(std::function<bool(std::string_view)> verify)
+    : verifyPassword(std::move(verify)) {}
+
+void Controller::Player::Notify(std::string_view notice)
+{
+    if(notices.size()==8) notices.pop_front();
+    notices.emplace_back(notice);
+}
+
+void Controller::Broadcast(std::string_view text)
+{
+    for(Player &p:players) if(p.occupied && !p.kicked) p.Notify(text);
+}
+
+void Controller::Load(ArenaId map,bool reset)
+{
+    ballot.reset();
+    room.Load(map,reset);
+}
+
+int Controller::Join()
+{
+    int slot=0;
+    bool empty=true;
+    for(int id=1;id<=Room::MaxUsers;++id) {
+        if(!slot && !players[id].occupied) slot=id;
+        if(!Kicked(id)) empty=false;
+    }
+    if(!slot) return 0;
+    if(empty) Load(ArenaId::DM1,true);
+    room.Join(slot);
+    Player &p=players[slot];
+    p.occupied=true;
+    p.lastInput=p.window=now;
+    return slot;
+}
+
+bool Controller::Kicked(int id) const
+{
+    return id<1 || id>Room::MaxUsers || !players[id].occupied || players[id].kicked;
+}
+
+void Controller::Remove(int id)
+{
+    if(Kicked(id)) return;
+    // Reserve the slot until the transport closes this connection. In
+    // particular, its final Leave must not remove a newer occupant.
+    players[id].kicked=true;
+    room.Leave(id);
+    if(ballot && (ballot->votes[id]!=2 || ballot->target==-id)) Resolve(false);
+}
+
+void Controller::Leave(int id)
+{
+    if(id<1 || id>Room::MaxUsers) return;
+    Remove(id);
+    players[id]={};
+}
+
+void Controller::Apply(Proposal type,int target)
+{
+    if(type==Proposal::Map) {
+        Load(ArenaId(target),false);
+    } else if(target>=0) {
+        room.BotAction(target,type==Proposal::Kick);
+    } else if(type==Proposal::Kick) {
+        Remove(-target);
+    } else {
+        players[-target].nextObserve=now+10*Second;
+        room.Observe(-target,true);
+    }
+}
+
+void Controller::Propose(int id,int kind,int target)
+{
+    Player &p=players[id];
+    if(ballot || now<p.nextVote) {
+        p.Notify("Vote already running or cooling down.");
+        return;
+    }
+    if(kind<0 || kind>int(Proposal::Spectate)) return;
+    const auto type=Proposal(kind);
+    if(type==Proposal::Map) {
+        if((target!=0 && target!=1) || target==int(room.map)) return;
+    } else if(target<0) {
+        if(target < -Room::MaxUsers || -target==id || Kicked(-target) ||
+           (type==Proposal::Spectate && room.seats[-target].game.spectator)) return;
+    } else {
+        if(target>=BotCount) return;
+        const Bot bot=room.Snapshot(id).bots[target];
+        if(bot.kicked || (type==Proposal::Spectate && bot.spectator)) return;
+    }
+    Ballot &b=ballot.emplace();
+    b.type=type;
+    b.target=target;
+    b.deadline=now+15*Second;
+    b.votes.fill(2);
+    for(int peer=1;peer<=Room::MaxUsers;++peer) {
+        if(Kicked(peer)) continue;
+        b.votes[peer]=0;
+        ++b.total;
+    }
+    p.nextVote=now+3*Second;
+}
+
+void Controller::Vote(int id,int choice)
+{
+    if(!ballot || ballot->votes[id]!=0) return;
+    Ballot &b=*ballot;
+    b.votes[id]=choice;
+    if(choice==1) ++b.yes;
+    else ++b.no;
+    if(b.yes*2>b.total || b.no*2>=b.total) Resolve(b.yes*2>b.total);
+}
+
+void Controller::Resolve(bool passed)
+{
+    if(!ballot) return;
+    const Ballot b=*ballot;
+    ballot.reset();
+    if(passed) Apply(b.type,b.target);
+    Broadcast(passed ? "Vote passed." : "Vote rejected.");
+}
+
+void Controller::Command(int id,std::string_view line)
+{
+    if(Kicked(id)) return;
+    Player &p=players[id];
+    if(now-p.window>=Second) { p.window=now; p.commands=0; }
+    if(++p.commands>160 || line.size()>512 ||
+       std::any_of(line.begin(),line.end(),[](unsigned char c){return c<32 || c>126;})) {
+        Remove(id);
+        return;
+    }
+    const Words words(line);
+    if(!words.count) return;
+    const auto cmd=words.token[0],arg=words.token[1];
+    const size_t n=words.count-1;
+    if(cmd=="i") {
+        if(Controls(room.seats[id],words)) p.lastInput=now;
+    } else if(cmd=="chat") {
+        if(n!=1 || now<p.nextChat || !ValidChat(arg)) return;
+        p.nextChat=now+7*Second/10;
+        Broadcast("chat "+std::to_string(id)+" "+std::string(arg));
+    } else if(cmd=="observe" && n==1 && (arg=="0" || arg=="1")) {
+        if(now<p.nextObserve) { p.Notify("Please wait before switching."); return; }
+        p.nextObserve=now+Second/2;
+        room.Observe(id,arg=="1");
+    } else if(cmd=="propose" && n==2) {
+        int kind,target;
+        if(words.Read(1,kind) && words.Read(2,target)) Propose(id,kind,target);
+    } else if(cmd=="vote" && n==1 && (arg=="1" || arg=="-1")) {
+        Vote(id,arg=="1" ? 1 : -1);
+    } else if(cmd=="rcon_logout" && !n) {
+        p.admin=false;
+        p.Notify("RCON logged out.");
+    } else if(cmd=="rcon_auth") {
+        if(now<p.nextAuth) { p.Notify("Please wait before trying again."); return; }
+        p.nextAuth=now+2*Second;
+        p.admin=n==1 && verifyPassword && verifyPassword(arg);
+        p.Notify(p.admin ? "RCON authenticated." : "RCON rejected.");
+    } else if(!p.admin) {
+        p.Notify("Admin only. Use rcon_auth <password>.");
+    } else if(cmd=="give" && n==1 && arg=="all") {
+        room.Give(id);
+        p.Notify("Inventory refilled.");
+    } else if(cmd=="respawn" && !n) {
+        room.Respawn(id);
+    } else if(cmd=="reset" && !n) {
+        Load(room.map,true);
+        Broadcast("Room reset.");
+    } else if(cmd=="kick" && n==1) {
+        int who;
+        if(words.Read(1,who) && who!=id &&
+           (!Kicked(who) || (who>=BotId && who<BotId+BotCount))) {
+            ballot.reset();
+            Apply(Proposal::Kick,who<=Room::MaxUsers ? -who : who-BotId);
+            p.Notify("Player removed.");
+        } else p.Notify("Invalid player ID.");
+    } else if(cmd=="force_vote" && n==1 && (arg=="yes" || arg=="no")) {
+        if(!ballot) p.Notify("No active vote.");
+        Resolve(arg=="yes");
+    } else if(cmd=="map" && n==1 && (arg=="dm1" || arg=="baseplate")) {
+        Load(arg=="dm1" ? ArenaId::DM1 : ArenaId::Baseplate,false);
+        Broadcast("Map changed.");
+    }
+}
+
+void Controller::Tick()
+{
+    ++now;
+    if(ballot && now>=ballot->deadline) Resolve(false);
+    for(int id=1;id<=Room::MaxUsers;++id) {
+        if(Kicked(id)) continue;
+        const auto idle=now-players[id].lastInput;
+        if(idle>8*Second) Remove(id);
+        else if(idle>Second/2) room.seats[id].game.inputFrame={};
+    }
+    room.Tick();
+}
+
+std::string Controller::Frame(int id)
+{
+    if(Kicked(id)) return {};
+    std::ostringstream header;
+    header.imbue(std::locale::classic());
+    header<<int(room.map)<<' ';
+    if(ballot) {
+        const Ballot &b=*ballot;
+        header<<int(b.type)<<' '<<b.target<<' '<<std::fixed<<std::setprecision(4)
+              <<double(b.deadline-now)/Second<<' '<<b.yes<<' '<<b.no<<' '
+              <<b.total<<' '<<b.votes[id]<<' ';
+    } else header<<"0 0 0 0 0 0 0 ";
+    auto &notices=players[id].notices;
+    if(!notices.empty()) header<<notices.front();
+    header<<'\n';
+    auto snapshot=room.Snapshot(id);
+    wire::Writer frame{header.str()};
+    try {
+        wire::Transfer(frame,snapshot);
+    } catch(const wire::Reader::Invalid &) {
+        // Never put a truncated snapshot on the wire.
+        return {};
+    }
+    if(!notices.empty()) notices.pop_front();
+    return std::move(frame.data);
+}
+
+} // namespace tee
