@@ -12,9 +12,7 @@ struct App : Simulation {
 
     void UpdateCamera();
     void UpdateInput(float dt);
-    void DrawTee(V3,float,const float*,bool,bool showWeapon=true);
-    void DrawWeapon(V3,float,int,const float*);
-    void DrawScene();
+    void DrawScene(bool hud = true);
     void DrawHUD();
     void Frame(float dt);
 };

@@ -1,0 +1,187 @@
+#include "Renderer.h"
+
+namespace tee {
+namespace {
+// Windows rasterizes a single high-resolution instance of each glyph. A
+// two-pass signed field preserves the outline and baseline across resizes.
+constexpr int Cell = 112, Cols = 16, Rows = 6, Pad = 16;
+constexpr int AtlasW = Cell*Cols, AtlasH = Cell*Rows;
+
+std::vector<uint8_t> DistanceField(const uint8_t *rgba)
+{
+    const int count = AtlasW*AtlasH;
+    std::vector<float> sdf(count);
+    std::vector<uint8_t> result(count);
+    for(int i=0;i<count;++i) {
+        const float a = float(rgba[4*i]) / 255;
+        result[i] = (a>=.5f);
+        sdf[i] = (a==0.f || a==1.f) ? 16.f : std::abs(a-.5f);
+    }
+    auto step = [&](int i, int j, float len) {
+        const float dist = result[i]==result[j] ? sdf[j]+len : len*.5f;
+        sdf[i] = std::min(sdf[i],dist);
+    };
+    for(int dir : {1,-1}) {
+        const int startX = dir>0 ? 1 : AtlasW-2;
+        const int startY = dir>0 ? 1 : AtlasH-2;
+        for(int y=startY; y>0 && y<AtlasH-1; y+=dir) {
+            for(int x=startX; x>0 && x<AtlasW-1; x+=dir) {
+                const int i = y*AtlasW+x;
+                step(i,i-dir,1);
+                step(i,i-dir*AtlasW,1);
+                step(i,i-dir*AtlasW-1,1.4142136f);
+                step(i,i-dir*AtlasW+1,1.4142136f);
+            }
+        }
+    }
+    for(int i=0;i<count;++i) {
+        const float d = result[i] ? sdf[i] : -sdf[i];
+        result[i] = uint8_t(std::clamp(128.f + d*8.f,0.f,255.f));
+    }
+    return result;
+}
+Color Rgba(const float *c) { return {c[0],c[1],c[2],c[3]}; }
+unsigned Index(unsigned char c) { return (c>=32 && c<127 ? c : '?') - 32; }
+}
+
+HRESULT Renderer::CreateFontAtlas()
+{
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = AtlasW;
+    info.bmiHeader.biHeight = -AtlasH;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    void *pixels = nullptr;
+    HDC dc = CreateCompatibleDC(nullptr);
+    if(!dc) return E_FAIL;
+    HBITMAP dib = CreateDIBSection(dc,&info,DIB_RGB_COLORS,&pixels,nullptr,0);
+    HFONT face = CreateFontW(76,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,FF_DONTCARE,L"Segoe UI");
+    HRESULT hr = E_FAIL;
+    if(dib && face && pixels) {
+        HGDIOBJ oldBmp = SelectObject(dc,dib);
+        HGDIOBJ oldFont = SelectObject(dc,face);
+        std::memset(pixels,0,AtlasW*AtlasH*4);
+        SetBkMode(dc,TRANSPARENT);
+        SetTextColor(dc,RGB(255,255,255));
+        TEXTMETRICW metrics{};
+        GetTextMetricsW(dc,&metrics);
+        glyphHeight = float(std::max(1L,metrics.tmHeight));
+        glyphWidth = float(Cell)/glyphHeight;
+        glyphPad = float(Pad)/glyphHeight;
+        for(int j=0;j<96;++j) {
+            const int x = (j%Cols)*Cell, y = (j/Cols)*Cell;
+            const wchar_t ch = wchar_t(32+j);
+            SIZE size{};
+            GetTextExtentPoint32W(dc,&ch,1,&size);
+            glyphs[j] = {size.cx/glyphHeight,float(x)/AtlasW,float(y)/AtlasH};
+            TextOutW(dc,x+Pad,y+Pad,&ch,1);
+        }
+        GdiFlush();
+        auto field = DistanceField(static_cast<const uint8_t*>(pixels));
+        hr = UploadTexture(AtlasW,AtlasH,DXGI_FORMAT_R8_UNORM,field.data(),AtlasW,font);
+        SelectObject(dc,oldFont);
+        SelectObject(dc,oldBmp);
+    }
+    if(face) DeleteObject(face);
+    if(dib) DeleteObject(dib);
+    DeleteDC(dc);
+    return hr;
+}
+
+void Renderer::UiQuad(Shader shader, ID3D11ShaderResourceView *texture, float x, float y,
+                      float w, float h, Color color, V3 params, const std::array<float,4> &uv)
+{
+    if(w<=0 || h<=0 || color.a<=0) return;
+    if(uiRuns.empty() || uiRuns.back().shader!=shader || uiRuns.back().texture!=texture)
+        uiRuns.push_back({shader,texture,UINT(uiVertices.size()),0});
+    const float x0 = x*2/width-1, x1 = (x+w)*2/width-1;
+    const float y0 = 1-y*2/height, y1 = 1-(y+h)*2/height;
+    const Vertex v[] = {
+        {{x0,y0,0},params,color,uv[0],uv[1]}, {{x1,y0,0},params,color,uv[2],uv[1]},
+        {{x1,y1,0},params,color,uv[2],uv[3]}, {{x0,y1,0},params,color,uv[0],uv[3]}
+    };
+    for(int k : {0,1,2,0,2,3}) uiVertices.push_back(v[k]);
+    uiRuns.back().count += 6;
+}
+
+void Renderer::Rect(float x, float y, float w, float h, float r, float g, float b, float a)
+{
+    float color[]{r,g,b,a};
+    RoundRect(x,y,w,h,0,color);
+}
+
+void Renderer::RoundRect(float x, float y, float w, float h, float radius, const float color[4])
+{
+    const float r = std::min(radius,.5f*std::min(w,h));
+    UiQuad(Shader::Round,nullptr,x,y,w,h,Rgba(color),{w*.5f,h*.5f,r},{0,0,1,1});
+}
+
+void Renderer::SpriteUI(const Texture &tex, float x, float y, float w, float h,
+                        float u0, float v0, float u1, float v1, const float color[4])
+{
+    UiQuad(Shader::Sprite,tex.srv.Get(),x,y,w,h,Rgba(color),{},{u0,v0,u1,v1});
+}
+
+float Renderer::MeasureText(std::string_view text, float size) const
+{
+    float widthPx = 0;
+    for(unsigned char ch : text) widthPx += glyphs[Index(ch)].advance*size;
+    return widthPx;
+}
+
+void Renderer::Label(float x, float y, float size, std::string_view text,
+                     const float color[4], float outline)
+{
+    for(unsigned char ch : text) {
+        const Glyph &g = glyphs[Index(ch)];
+        if(ch!=' ') {
+            UiQuad(Shader::Font,font.srv.Get(),x-glyphPad*size,y-glyphPad*size,
+                   glyphWidth*size,glyphWidth*size,Rgba(color),{outline,0,0},
+                   {g.u,g.v,g.u+1.f/Cols,g.v+1.f/Rows});
+        }
+        x += g.advance*size;
+    }
+}
+
+void Renderer::FlushUI()
+{
+    if(uiVertices.empty()) return;
+    // Preserve submission order across sprites and type. A single discard-map
+    // covers the whole HUD, even when the scoreboard is visible.
+    const UINT count = UINT(uiVertices.size());
+    if(count>uiCapacity) {
+        D3D11_BUFFER_DESC bd{};
+        bd.Usage = D3D11_USAGE_DYNAMIC;
+        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        const UINT capacity = std::max(1024u,count*2);
+        bd.ByteWidth = capacity*UINT(sizeof(Vertex));
+        ComPtr<ID3D11Buffer> buffer;
+        if(SUCCEEDED(dev->CreateBuffer(&bd,nullptr,&buffer))) {
+            uiVB = std::move(buffer);
+            uiCapacity = capacity;
+        }
+    }
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if(uiCapacity>=count && SUCCEEDED(ctx->Map(uiVB.Get(),0,D3D11_MAP_WRITE_DISCARD,0,&mapped))) {
+        std::memcpy(mapped.pData,uiVertices.data(),uiVertices.size()*sizeof(Vertex));
+        ctx->Unmap(uiVB.Get(),0);
+        constexpr UINT stride = sizeof(Vertex), offset = 0;
+        ctx->IASetVertexBuffers(0,1,uiVB.GetAddressOf(),&stride,&offset);
+        ctx->VSSetShader(vsUI.Get(),nullptr,0);
+        ctx->OMSetDepthStencilState(depthOff.Get(),0);
+        ctx->OMSetBlendState(blend.Get(),nullptr,0xffffffff);
+        for(const UiRun &run : uiRuns) {
+            Use(run.shader);
+            SetTexture(run.texture);
+            ctx->Draw(run.count,run.offset);
+        }
+        SetTexture(nullptr);
+    }
+    uiVertices.clear();
+    uiRuns.clear();
+}
+} // namespace tee

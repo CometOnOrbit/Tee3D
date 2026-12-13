@@ -1,0 +1,114 @@
+#include "Game.h"
+#include "Preview.h"
+#include <shellapi.h>
+#include <fstream>
+
+namespace tee {
+namespace {
+
+HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::ofstream &log)
+{
+    auto shot = [&](const char *file, bool hud = true) {
+        app.DrawScene(hud);
+        const HRESULT hr = app.r.SaveFrame(folder/file);
+        log << file << ": " << std::hex << hr << std::endl;
+        return hr;
+    };
+    auto reset = [&] {
+        app.InitWorld();
+        app.time = .4f;
+        app.UpdateCamera();
+    };
+    reset();
+    HRESULT hr = shot("arena.png");
+    if(FAILED(hr) || !full) return hr;
+
+#define CAPTURE(call) do { hr=(call); if(FAILED(hr)) return hr; } while(false)
+    CAPTURE(app.r.Resize(1280,720));
+    app.bots.clear();
+    app.pickups.clear();
+    app.UpdateCamera();
+    app.r.View({0,1.42f,-4.65f},{0,1.14f,0});
+    CAPTURE(shot("front.png",false));
+    app.r.View({-4.34f,1.69f,-2.55f},{0,1.12f,0});
+    CAPTURE(shot("side.png",false));
+
+    reset();
+    app.inputFrame.keysPressed[VK_F5] = true;
+    app.UpdateInput(1.f/120);
+    app.inputFrame = {};
+    CAPTURE(shot("first-person.png"));
+    for(int item=Gun;item<WeaponCount;++item) {
+        app.Select(item);
+        const std::string file = "first-" + std::to_string(item+1) + ".png";
+        CAPTURE(shot(file.c_str()));
+    }
+
+    reset();
+    app.Select(Gun);
+    CAPTURE(shot("sidearm.png"));
+    app.Fire();
+    for(int i=0;i<32;++i) app.UpdateInput(1.f/120);
+    CAPTURE(shot("hit.png"));
+    reset();
+    app.Select(Rifle);
+    app.inputFrame.mouseDown[0] = true;
+    for(int i=0;i<176;++i) app.UpdateInput(1.f/120);
+    app.inputFrame = {};
+    CAPTURE(shot("frag.png"));
+    app.scoreboard = true;
+    CAPTURE(shot("scoreboard.png"));
+    reset();
+    app.inputFrame.mouseDown[1] = true;
+    app.UpdateInput(1.f/60);
+    CAPTURE(shot("hook.png"));
+
+    CAPTURE(app.r.Resize(960,600));
+    reset();
+    app.inputFrame.keysPressed[VK_SPACE] = true;
+    app.UpdateInput(.01f);
+    app.inputFrame = {};
+    app.inputFrame.keysDown['D'] = true;
+    for(int i=0;i<32;++i) app.UpdateInput(1.f/120);
+    CAPTURE(shot("jump.png"));
+    CAPTURE(app.r.Resize(1920,1080));
+    reset();
+    CAPTURE(shot("arena-1080p.png"));
+#undef CAPTURE
+    return S_OK;
+}
+
+} // namespace
+
+// The same executable, simulation, draw calls, and WIC image path as the
+// interactive app. Never requests focus or initializes Raw Input.
+std::optional<int> RunPreviewIfRequested(HINSTANCE instance)
+{
+    int argc = 0;
+    LPWSTR *args = CommandLineToArgvW(GetCommandLineW(),&argc);
+    if(!args) return std::nullopt;
+    const bool full = argc>1 && std::wstring_view(args[1])==L"--gallery";
+    if(!full && !(argc>1 && std::wstring_view(args[1])==L"--capture")) {
+        LocalFree(args);
+        return std::nullopt;
+    }
+    std::filesystem::path folder = argc>=3 ? args[2] : L"captures";
+    const bool warp = argc>=4 && std::wstring_view(args[3])==L"--warp";
+    LocalFree(args);
+    std::error_code ec;
+    std::filesystem::create_directories(folder,ec);
+    if(ec) return 10;
+    std::ofstream log(folder/"capture.log");
+    App app;
+    app.hwnd = CreateWindowExW(0,L"STATIC",L"Render check",WS_POPUP|WS_DISABLED,
+                               0,0,1440,900,nullptr,nullptr,instance,nullptr);
+    if(!app.hwnd) return 11;
+    HRESULT result = app.r.Init(app.hwnd,1440,900,warp);
+    log << "Init: " << std::hex << result << " " << app.r.error << std::endl;
+    if(SUCCEEDED(result)) result = Gallery(app,folder,full,log);
+    app.r.Shutdown();
+    DestroyWindow(app.hwnd);
+    return FAILED(result) ? 12 : 0;
+}
+
+} // namespace tee

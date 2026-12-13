@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "Preview.h"
 
 namespace tee {
 
@@ -16,8 +17,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 	switch(msg)
 	{
 	case WM_SIZE:
-		if(gApp && gApp->r.dev && wp != SIZE_MINIMIZED)
-			gApp->r.Resize(LOWORD(lp), HIWORD(lp));
+		if(gApp && gApp->r.ready && wp != SIZE_MINIMIZED &&
+			FAILED(gApp->r.Resize(LOWORD(lp), HIWORD(lp))))
+			PostMessageW(hwnd, WM_CLOSE, 0, 0);
 		return 0;
 	case WM_SETCURSOR:
 		if(gApp && gApp->input.IsActive())
@@ -44,6 +46,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 {
 	using namespace tee;
 
+	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+	if(const auto preview = RunPreviewIfRequested(instance))
+		return *preview;
+
 	App app;
 	gApp = &app;
 	app.InitWorld();
@@ -62,7 +68,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 		return 1;
 	}
 
-	RECT rect{0, 0, 1440, 900};
+	RECT work{};
+	SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+	RECT rect{0, 0, std::min(1440L, std::max(640L, work.right-work.left-60)),
+		std::min(900L, std::max(400L, work.bottom-work.top-86))};
 	AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
 	app.hwnd = CreateWindowExW(0, windowClass.lpszClassName, L"Tee 3D - Vanilla Combat Demo",
 		WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
@@ -79,7 +88,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 	HRESULT hr = app.r.Init(app.hwnd, client.right, client.bottom);
 	if(FAILED(hr))
 	{
-		MessageBoxW(app.hwnd, L"Direct3D 11 initialization failed.", L"Tee 3D", MB_ICONERROR);
+		MessageBoxA(app.hwnd, app.r.error.empty() ? "Direct3D 11 initialization failed." :
+			app.r.error.c_str(), "Tee 3D", MB_ICONERROR);
 		DestroyWindow(app.hwnd);
 		gApp = nullptr;
 		return 2;
@@ -99,7 +109,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 	ShowWindow(app.hwnd, show);
 	UpdateWindow(app.hwnd);
 	app.UpdateCamera();
-	app.SetMessage("READY - ELIMINATE THE BOTS");
 
 	LARGE_INTEGER frequency{}, last{}, now{};
 	QueryPerformanceFrequency(&frequency);
@@ -120,6 +129,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 		}
 		if(!running)
 			break;
+		if(IsIconic(app.hwnd))
+		{
+			WaitMessage();
+			QueryPerformanceCounter(&last);
+			continue;
+		}
 
 		QueryPerformanceCounter(&now);
 		float dt = static_cast<float>(double(now.QuadPart - last.QuadPart) / frequency.QuadPart);

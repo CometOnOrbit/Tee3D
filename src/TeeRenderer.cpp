@@ -1,106 +1,108 @@
-#include "Game.h"
-#include "assets/AssetPack.h"
+#include "Art.h"
 
-namespace tee {
+namespace tee::art {
 namespace {
-using namespace tee3d::assets;
 
-const Sprite *TeeSprite(const char *name) { return FindSprite(name); }
-
-void DrawSkinPart(Renderer &r, const Texture &atlas, const char *name, V3 center,
-	float width, float height, const float tint[4], V3 right)
+void Foot(Renderer &r, const Actor &actor, V3 side, V3 front, float sign, Color color)
 {
-	const Sprite *sprite = TeeSprite(name);
-	if(!sprite || !atlas.srv)
-		return;
-	const auto uv = Uv(*sprite, atlas.width, atlas.height);
-	r.Sprite(atlas, center, width, height, uv[0], uv[1], uv[2], uv[3], tint, right);
+    const float speed = std::min(1.f,std::hypot(actor.velocity.x,actor.velocity.z)/PLAYER_SPEED);
+    const float swing = sign*std::sin(actor.phase)*speed;
+    const float lift = std::max(0.f,sign*std::cos(actor.phase))*speed;
+    const V3 travel = Normalize(V3{actor.velocity.x,0,actor.velocity.z});
+    const V3 origin = actor.at + side*(sign*.378f) + front*.12f;
+    const float tilt = actor.airborne ? .38f*sign : .24f*lift;
+    const V3 toes = Normalize(front+side*(sign*.18f));
+    const V3 x = Cross(toes,Up);
+    const V3 z = -toes*std::cos(tilt) - Up*std::sin(tilt);
+    const V3 y = Cross(z,x);
+    const V3 motion = actor.airborne ? front*(.22f*sign)+Up*.12f :
+        travel*(.32f*swing) + Up*(.20f*lift);
+    const V3 at = origin + Up*.222f + motion;
+    r.Draw(r.sphere,Basis(x*.699f,y*.356f,z*.914f,at),color,.044f);
 }
 
-const char *WeaponSpriteName(int weapon)
+void Face(Renderer &r, const Actor &actor, V3 center, V3 side, V3 front)
 {
-	switch(weapon)
-	{
-	case Hammer: return "weapon_hammer_body";
-	case Gun: return "weapon_gun_body";
-	case Shotgun: return "weapon_shotgun_body";
-	case Grenade: return "weapon_grenade_body";
-	case Rifle: return "weapon_laser_body";
-	default: return "weapon_gun_body";
-	}
+    const float pitch = std::clamp(actor.look.y,-.82f,.9f);
+    const V3 gaze = Normalize(front+Up*(.13f+pitch*.72f));
+    const float phase = std::fmod(actor.clock + 7.35f + actor.team*.84f + float(std::signbit(actor.at.x))*.53f, 5.3f);
+    const float blink = actor.hurt>0 ? .22f : std::clamp(std::abs(phase-3.72f)*17.f,.06f,1.f);
+    for(float sign : {-1.f,1.f}) {
+        // Each oval follows its own tangent to the ball. The far eye is
+        // genuinely occluded on side views; neither eye can leak onto the back.
+        const V3 n = Normalize(gaze+side*(.226f*sign));
+        const V3 tangent = Normalize(Cross(Up,n));
+        const V3 vertical = Cross(n,tangent);
+        const V3 at = center+n*.798f;
+        const float slant = actor.hurt>0 ? sign*.5f : 0.f;
+        const V3 x = tangent*std::cos(slant)+vertical*std::sin(slant);
+        r.Draw(r.sphere,Basis(x*.244f,Cross(n,x)*(.48f*blink),n*.121f,at),
+               Color::Hex(0x0c0910),0,Paint::Flat);
+    }
 }
+
 } // namespace
 
-void App::DrawTee(V3 pos, float heading, const float *color, bool playerModel, bool showWeapon)
+void DrawActor(Renderer &r, const Actor &actor)
 {
-	if(playerModel && firstPerson)
-		return;
+    const V3 front{std::sin(actor.heading),0,-std::cos(actor.heading)};
+    const V3 side = Cross(front,Up);
+    Palette colors = Team(actor.team);
+    if(actor.firstPerson) {
+        DrawHeldItem(r,actor,r.eye,colors.hands);
+        return;
+    }
 
-	const float white[] = {1, 1, 1, 1};
-	const V3 forward{std::sin(heading), 0, -std::cos(heading)};
-	const V3 right{std::cos(heading), 0, std::sin(heading)};
-	// Put the sprite plane's normal toward the Tee's facing direction. Its back
-	// remains visible to the third-person camera, just like the back of the skin.
-	const V3 faceRight = right * -1.0f;
-	const float bob = playerModel && grounded ? std::sin(time * 12.0f) * .025f : 0.0f;
-	const V3 root = pos + V3{0, bob, 0};
-	const V3 body = root + V3{0, 1.06f, 0};
-	const Texture &skin = r.teeSkin;
+    const float speed = std::min(1.f,std::hypot(actor.velocity.x,actor.velocity.z)/PLAYER_SPEED);
+    const float gait = actor.airborne ? 0.f : speed*.065f*std::abs(std::cos(actor.phase));
+    const float returnBounce = .15f*actor.spawn*std::sin((1-actor.spawn)*PI*2);
+    const V3 body = actor.at+Simulation::BodyOffset+Up*(gait-returnBounce);
+    const float hit = std::clamp(actor.hurt*1.6f,0.f,1.f);
+    colors.body = Mix(colors.body,{},hit*.78f);
+    colors.feet = Mix(colors.feet,{},hit*.53f);
+    colors.hands = Mix(colors.hands,{},hit*.53f);
 
-	// Default skin body: exact standard part silhouette, outline first, then
-	// the team-tinted fill. Tiny depth offsets prevent coplanar sprite flicker.
-	DrawSkinPart(r, skin, "tee_body_outline", body, 1.76f, 1.76f, white, faceRight);
-	DrawSkinPart(r, skin, "tee_body_fill", body + forward * .008f, 1.72f, 1.72f, color, faceRight);
+    // The outline adds .06 to the radius, matching the simulation's .86.
+    Oval(r,body,{1.6f,1.6f,1.6f},colors.body,.06f);
+    Face(r,actor,body,side,front);
+    for(float s : {-1.f,1.f})
+        Foot(r,actor,side,front,s,colors.feet);
 
-	// Standard feet and hands use the paired outline/fill source sprites from
-	// default/standard. Mirrored placement creates the two classic little nubs.
-	for(int side : {-1, 1})
-	{
-		const float x = float(side);
-		V3 foot = root + right * (x * .39f) + V3{0, .30f, 0} + forward * .022f;
-		DrawSkinPart(r, skin, "tee_feet_outline", foot, .62f, .52f, white, faceRight);
-		DrawSkinPart(r, skin, "tee_feet_fill", foot + forward * .006f, .58f, .48f, color, faceRight);
-
-		V3 hand = root + right * (x * .69f) + V3{0, .79f, 0} + forward * .040f;
-		DrawSkinPart(r, skin, "tee_hands_outline", hand, .50f, .50f, white, faceRight);
-		DrawSkinPart(r, skin, "tee_hands_fill", hand + forward * .006f, .46f, .46f, color, faceRight);
-	}
-
-	// The default normal eyes are their own source sprite, so they remain crisp
-	// and un-tinted. They sit on the forward surface of the body.
-	V3 eyes = body + forward * .895f + V3{0, .015f, 0};
-	DrawSkinPart(r, skin, "tee_eyes_normal", eyes, .82f, .41f, white, faceRight);
-
-	if(showWeapon)
-		DrawWeapon(root, heading, weapon, color);
+    // The hand that isn't on the prop reaches out to meet the hook.
+    V3 freeHand = body-side*.779f+front*.17f-Up*.185f;
+    if(actor.hooking)
+        freeHand = body-side*.60f+actor.look*.75f;
+    else if(actor.held==Hammer)
+        freeHand = body+side*.775f+front*.14f-Up*.197f;
+    Oval(r,freeHand,{.368f,.337f,.394f},colors.hands,.039f);
+    DrawHeldItem(r,actor,body,colors.hands);
 }
 
-void App::DrawWeapon(V3 root, float heading, int w, const float *tint)
+void DrawShadows(Renderer &r, const Simulation &game)
 {
-	const Sprite *sprite = TeeSprite(WeaponSpriteName(w));
-	if(!sprite || !r.gameAtlas.srv)
-		return;
-	const auto uv = Uv(*sprite, r.gameAtlas.width, r.gameAtlas.height);
-
-	// The authentic game-atlas weapon body is a side-on sprite. Keep it on a
-	// camera-visible vertical plane and attach it at the Tee's right hand; the
-	// actual firing direction remains the crosshair/aim vector in gameplay.
-	const V3 teeRight{std::cos(heading), 0, std::sin(heading)};
-	const V3 hand = root + teeRight * .61f + V3{0, .82f, 0};
-	const V3 towardFront{std::sin(heading), 0, -std::cos(heading)};
-	const V3 center = hand + towardFront * .02f;
-	float width = .92f;
-	float height = .42f;
-	switch(w)
-	{
-	case Hammer: width = .86f; height = .64f; break;
-	case Gun: width = .86f; height = .43f; break;
-	case Shotgun: width = 1.08f; height = .27f; break;
-	case Grenade: width = 1.02f; height = .30f; break;
-	case Rifle: width = 1.04f; height = .45f; break;
-	}
-	const float white[] = {1, 1, 1, 1};
-	(void)tint; // Vanilla weapon sprites are not team-tintable.
-	r.Sprite(r.gameAtlas, center, width, height, uv[0], uv[1], uv[2], uv[3], white, r.cameraRight);
+    auto contact = [&](V3 pos, V3 front, bool person) {
+        float height = std::max(pos.y,0.f);
+        float weight = 1/(1+height*.38f);
+        V3 cast = pos + V3{-.38f,0,.40f}*(1+height);
+        // A soft cast and two small darker contacts keep the feet planted.
+        r.Shadow(cast,1.23f+height*.07f,1.15f+height*.11f,.30f*weight,.54f);
+        r.Shadow(pos,.99f,.85f,.29f*weight);
+        if(height < .48f) {
+            const V3 side = Cross(front,Up);
+            for(float s : {-1.f,1.f})
+                r.Shadow(pos+side*(s*.37f)+front*.13f,.48f,.55f,.43f*(1-height/.48f));
+            if(person && game.weapon==Hammer)
+                r.Shadow(cast+side*.56f-front*.65f,.63f,.62f,.13f);
+        }
+    };
+    if(game.respawn<=0)
+        contact(game.player,{std::sin(game.yaw),0,-std::cos(game.yaw)},true);
+    for(const Bot &bot : game.bots)
+        if(bot.alive)
+            contact(bot.pos,{std::sin(bot.yaw),0,-std::cos(bot.yaw)},false);
+    for(const Pickup &p : game.pickups)
+        if(p.visible)
+            r.Shadow(p.pos,p.type==PickupType::WeaponItem ? .95f : .59f,.44f,.27f);
 }
-} // namespace tee
+
+} // namespace tee::art

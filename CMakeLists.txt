@@ -22,18 +22,27 @@ if(BUILD_TESTING)
     add_test(NAME simulation COMMAND tee3d_tests)
 endif()
 
+add_library(tee_renderer STATIC
+    src/Renderer.cpp
+    src/Geometry.cpp
+    src/Images.cpp
+    src/Overlay.cpp
+    src/assets/AssetPack.cpp
+)
+target_link_libraries(tee_renderer PUBLIC d3d11 dxgi d3dcompiler windowscodecs ole32 gdi32 user32)
+
 add_executable(tee3d WIN32
     src/main.cpp
     src/Game.cpp
     src/Scene.cpp
     src/TeeRenderer.cpp
+    src/Props.cpp
+    src/Effects.cpp
+    src/Preview.cpp
     src/HUD.cpp
     src/Input.cpp
-    src/assets/AssetPack.cpp
 )
-target_link_libraries(tee3d PRIVATE
-    tee_simulation d3d11 dxgi d3dcompiler windowscodecs ole32 gdi32 user32
-)
+target_link_libraries(tee3d PRIVATE tee_simulation tee_renderer shell32)
 
 add_custom_command(TARGET tee3d POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
