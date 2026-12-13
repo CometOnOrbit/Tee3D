@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  client:
+    name: Windows client (x64)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure MSVC
+        run: cmake -S . -B build -A x64 -DBUILD_TESTING=ON
+      - name: Build client and tests
+        run: cmake --build build --config Release --parallel 3
+      - name: Run offline tests
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - name: Package client with runtime assets
+        run: |
+          Compress-Archive -LiteralPath 'build/Release/tee3d.exe','build/Release/resources' -DestinationPath Tee3D-Win64.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: Tee3D-Win64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+  server:
+    name: Linux server (x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install OpenSSL headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libssl-dev
+      - name: Configure GCC
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - name: Build server and tests
+        run: cmake --build build --parallel 3
+      - name: Run offline tests
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - name: Package executable and service unit
+        run: tar -czf Tee3D-Linux-x64.tar.gz -C build tee3d-server -C ../server tee3d.service
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: Tee3D-Linux-x64.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 14

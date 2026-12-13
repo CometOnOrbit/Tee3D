@@ -18,3 +18,19 @@ __pycache__/
 *.pyc
 /captures/
 /gallery/
+
+# Local server credentials and per-user configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.p12
+*.key
+rcon.sha256
+RCON.txt
+settings.txt
+
+# Standalone CI archives
+/Tee3D-Win64.zip
+/Tee3D-Linux-x64.tar.gz

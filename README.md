@@ -1,8 +1,19 @@
 # Tee 3D v0.2.3 — 原生 3D 对战演示
 
+[![CI](https://github.com/hoamwtVoment/Tee3D/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hoamwtVoment/Tee3D/actions/workflows/ci.yml)
+
 客户端和服务器是独立的 C++20 程序。启动客户端为本地 DM1，不会自动联网。Esc → 游戏 → 连接服务器加入「3d测试啦啦啦咯咯咯」，首位玩家创建房间，最多 8 人和 4 个训练机器人；断开连接回到本地场景。
 
 首次运行可以直接输入昵称，或点 DDNet / Teeworlds 从当前用户的配置中读取 `player_name`。使用便携安装时可点“选择文件”手动指定 .cfg。只取昵称，不执行配置命令。名字最多 16 个字符、48 个 UTF-8 字节，之后可在 Esc → 设置 → 修改名字中更改。非组队模式统一采用 default 外观，名字显示在角色上方；地形完全遮挡时不显示。
+
+## 自动构建与下载
+
+推送到 `main`、推送 `v*` 标签或提交 PR 时，[GitHub Actions](https://github.com/hoamwtVoment/Tee3D/actions/workflows/ci.yml) 会并行构建 Windows 客户端与 Linux 服务端，分别运行离线测试。也可以点 **Run workflow** 手动构建。打开成功的运行记录，在 **Artifacts** 下载对应平台的包（保留 14 天）：
+
+- `Tee3D-Win64.zip`：完整解压后运行 `tee3d.exe`，保留同目录的 `resources/`。
+- `Tee3D-Linux-x64.tar.gz`：Ubuntu 24.04 x64 构建的 `tee3d-server` 和 `tee3d.service`。不带服务器证书、私钥或管理口令。
+
+CI 不会连接或重启线上游戏服，`room_live` 联机测试仍需手动执行。
 
 ## 源码目录
 
