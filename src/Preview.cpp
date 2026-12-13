@@ -1,5 +1,6 @@
 #include "Game.h"
 #include "Preview.h"
+#include "Showcase.h"
 #include <shellapi.h>
 #include <fstream>
 
@@ -175,8 +176,10 @@ std::optional<int> RunPreviewIfRequested(HINSTANCE instance)
     int argc = 0;
     LPWSTR *args = CommandLineToArgvW(GetCommandLineW(),&argc);
     if(!args) return std::nullopt;
-    const bool full = argc>1 && std::wstring_view(args[1])==L"--gallery";
-    if(!full && !(argc>1 && std::wstring_view(args[1])==L"--capture")) {
+    const std::wstring_view mode=argc>1 ? args[1] : L"";
+    const bool full=mode==L"--gallery";
+    const bool motion=mode==L"--motion";
+    if(!full && !motion && mode!=L"--capture") {
         LocalFree(args);
         return std::nullopt;
     }
@@ -193,7 +196,8 @@ std::optional<int> RunPreviewIfRequested(HINSTANCE instance)
     if(!app.hwnd) return 11;
     HRESULT result = app.r.Init(app.hwnd,1440,900,warp);
     log << "Init: " << std::hex << result << " " << app.r.error << std::endl;
-    if(SUCCEEDED(result)) result = Gallery(app,folder,full,log);
+    if(SUCCEEDED(result))
+        result=motion ? RecordMotion(app,folder,log) : Gallery(app,folder,full,log);
     app.r.Shutdown();
     DestroyWindow(app.hwnd);
     return FAILED(result) ? 12 : 0;

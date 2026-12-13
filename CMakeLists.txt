@@ -52,6 +52,7 @@ add_executable(tee3d WIN32
     src/Beam.cpp
     src/HookRenderer.cpp
     src/Preview.cpp
+    src/Showcase.cpp
     src/HUD.cpp
     src/Input.cpp
 )
