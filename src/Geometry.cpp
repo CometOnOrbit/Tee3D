@@ -103,6 +103,7 @@ HRESULT Renderer::CreateGeometry()
     if(SUCCEEDED(hr)) hr = CreateMesh(drum,Lathe(mallet,48));
     if(SUCCEEDED(hr)) hr = CreateMesh(stick,Lathe(bar,28));
     if(SUCCEEDED(hr)) hr = CreateMesh(block,MakeBlock());
+    if(SUCCEEDED(hr)) hr = CreateHookGeometry();
 
     std::vector<Vertex> corners;
     Face(corners,{{-.5f,-.5f,0},{0,0,1},{},0,1},{{.5f,-.5f,0},{0,0,1},{},1,1},

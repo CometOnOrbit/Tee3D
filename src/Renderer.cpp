@@ -367,6 +367,7 @@ void Renderer::Shutdown()
     if(ctx) ctx->ClearState();
     quad = {}; sphere = {}; drum = {}; stick = {}; block = {};
     puff = {}; spike = {};
+    chainLink = {}; hookTip = {};
     font = {}; teeSkin = {}; gameAtlas = {};
     uiVertices.clear();
     uiRuns.clear();

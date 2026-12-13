@@ -51,6 +51,7 @@ public:
     M4 view{}, proj{};
     V3 cameraRight{1,0,0}, cameraUp{0,1,0}, cameraForward{0,0,-1}, eye{};
     Mesh sphere, drum, stick, block, puff, spike;
+    Mesh chainLink, hookTip;
     Texture teeSkin, gameAtlas;
     std::string error;
 
@@ -101,6 +102,7 @@ private:
     HRESULT CreateStates();
     HRESULT CreatePrograms();
     HRESULT CreateGeometry();
+    HRESULT CreateHookGeometry();
     HRESULT CreateMesh(Mesh &mesh, std::span<const Vertex> vertices);
     HRESULT LoadAssets();
     HRESULT LoadTexture(const std::filesystem::path &path, Texture &out);

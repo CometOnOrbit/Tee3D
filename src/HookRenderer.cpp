@@ -14,68 +14,101 @@ V3 HookHand(const Actor &actor)
 
 namespace {
 
-struct Projected {
-    float u,v,z;
-};
-
-Projected Project(const Renderer &r, V3 p)
+V3 Head(Renderer &r, V3 tip, V3 axis, float size, float handedness)
 {
-    const V3 d = p-r.eye;
-    const float depth = Dot(d,r.cameraForward);
-    return {Dot(d,r.cameraRight)/depth,Dot(d,r.cameraUp)/depth,depth};
+    // A short swivel at the ferrule lets the flukes show when looking
+    // along the line. Keep the point pinned to the actual contact; the
+    // first link is threaded onto the other end of the articulated part.
+    const V3 ray=Normalize(tip-r.eye);
+    const V3 transverse=axis-ray*Dot(ray,axis);
+    const float endOn=std::max(0.f,.72f-Len(transverse));
+    const float floor=std::clamp(1-tip.y/.30f,0.f,1.f);
+    V3 forward=axis+transverse*(endOn/std::max(.068f,Len(transverse)));
+    forward.y-=floor*std::max(0.f,forward.y-axis.y);
+    forward=Normalize(forward);
+    const V3 across=Normalize(Cross(forward,std::abs(forward.y)<.999f ? Up : V3{0,0,1}));
+    const V3 rise=Cross(across,forward);
+    const float reach=size*(1+.72f*endOn);
+    const float roll=.63f*handedness*(1-floor)+PI*.5f*floor;
+    const V3 wing=rise*std::cos(roll)-across*std::sin(roll);
+    r.Draw(r.hookTip,Basis(forward*reach,wing*size,Cross(forward,wing)*size,tip),
+           {},.024f*size,Paint::Satin);
+    Rod(r,tip-forward*(.305f*reach),tip-forward*(.438f*reach),
+        .119f*size,Color::Hex(0x556173),.014f*size,Paint::Satin);
+    return tip-forward*(.409f*reach);
 }
 
-void Chain(Renderer &r, V3 from, V3 tip)
+void Chain(Renderer &r, V3 hand, V3 tip, bool firstPerson)
 {
-    // The old "world-space quad per step" collapsed into a grey line when
-    // viewed along the chain. Lay links from the tip back to the hand in
-    // projected space instead. Unproject every link at its own depth so
-    // another target, the hand and the floor still occlude it correctly.
-    const float a = Dot(from-r.eye,r.cameraForward);
-    const float b = Dot(tip-r.eye,r.cameraForward);
-    if(a<.14f) return;
-    bool headVisible = b>=.14f;
-    if(!headVisible)
-        tip = Lerp(from,tip,(a-.14f)/(a-b));
+    if(LenSq(tip-hand)<.045f*.045f) return;
 
-    const Projected hand = Project(r,from);
-    const Projected head = Project(r,tip);
-    const float dx = head.u-hand.u, dy = head.v-hand.v;
-    const float distance = std::hypot(dx,dy);
-    if(distance<.002f) return;
+    // The whole line is in world space. Taper the section next to the eye
+    // (especially in first person) and lengthen links seen almost end-on.
+    // The resulting solids still intersect, rotate and occlude one another.
+    auto depth=[&](V3 p) { return Dot(p-r.eye,r.cameraForward); };
+    auto scale=[&](V3 p) { return std::clamp(depth(p)/7.15f,.08f,1.f); };
+    const float distance=Len(tip-hand);
 
-    const V3 x = (r.cameraRight*dx+r.cameraUp*dy)/distance;
-    const V3 y = (r.cameraUp*dx-r.cameraRight*dy)/distance;
-    const V3 ray = r.cameraForward + r.cameraRight*head.u + r.cameraUp*head.v;
-    auto depth = [&](float along) {
-        const float t = std::clamp(along/distance,0.f,1.f);
-        return 1.f/((1-t)/head.z + t/hand.z);
+    // A fixed anchor can go behind the player. Clip the off-screen portion
+    // before tessellation; otherwise a near-parallel line just behind the
+    // eye can consume the entire link budget before reaching the wrist.
+    float covered=0;
+    auto trim=[&](float atTip, float atHand) {
+        if(atTip<0)
+            covered=atHand<=0 ? distance : std::max(covered,distance*(-atTip)/(atHand-atTip));
     };
-    auto linkSize = [](float z) {
-        // Maintain a readable silhouette even at maximum range, without
-        // making the first-person wrist a screen-filling close-up.
-        return std::clamp(.385f/z,.0165f,.037f);
-    };
-    auto draw = [&](std::string_view cell, float along, float w, float h) {
-        const float z = depth(along);
-        Picture(r,cell,r.eye+(ray-x*along)*z,x*(w*z),y*(h*z));
-    };
-
-    const float headSize = std::min(linkSize(head.z)*1.23f,distance*.56f);
-    float covered = 0;
-    if(headVisible) {
-        // Short, broad, dark-edged arrow. Its point, not its midpoint,
-        // terminates on the contacted surface.
-        draw("hook_head",headSize*.735f,headSize*1.5f,headSize);
-        covered = headSize*1.27f;
+    trim(depth(tip)-.12f,depth(hand)-.12f);
+    for(float sign : {-1.f,1.f}) {
+        auto clipSide=[&](V3 side, float projection) {
+            auto boundary=[&](V3 p) {
+                return depth(p)/projection+sign*Dot(p-r.eye,side)+.86f;
+            };
+            trim(boundary(tip),boundary(hand));
+        };
+        clipSide(r.cameraRight,r.proj.m[0][0]);
+        clipSide(r.cameraUp,r.proj.m[1][1]);
     }
-    for(int n=0; n<160 && covered<distance; ++n) {
-        const float len = linkSize(depth(covered));
-        const float step = std::min(len,distance-covered);
-        if(step<len*.08f) break;
-        draw("hook_chain",covered+step*.5f,step*1.065f,len);
-        covered += step;
+    if(covered==0) {
+        const float wrist=firstPerson ? -Dot(hand-r.eye,r.cameraRight)/.318f : 1.f;
+        tip=Head(r,tip,(tip-hand)/distance,std::min(scale(tip),distance*1.12f),wrist);
     }
+    const float length=Len(tip-hand);
+    const V3 axis=(tip-hand)/length;
+    const V3 across=Normalize(Cross(axis,std::abs(axis.y)<.999f ? Up : V3{0,0,1}));
+    const V3 rise=Cross(across,axis);
+    const float offset=Len(Cross(axis,hand-r.eye));
+    auto obliquity=[&](V3 p) { return offset/std::max(.01f,Len(p-r.eye)); };
+
+    // Pay links out from the wrist; the first link stays on the ferrule.
+    // The pitch joins the inside ends of adjacent perpendicular rings.
+    constexpr float pitch=.232f;
+    for(int i=0; covered<length && i<192; ++i) {
+        const V3 at=tip-axis*covered;
+        const float width=scale(at);
+        // Take up the remainder inside the palm, not through its back.
+        const float stretch=std::clamp(.63f/std::max(.1f,obliquity(at)),1.f,3.6f);
+        const float along=std::min(width*stretch,(length-covered)/pitch);
+        if(along<width*.20f) break;
+        const V3 center=at-axis*(pitch*along*.5f);
+        const float turn=.17f+.025f*covered+(i%2)*PI*.5f;
+        const V3 radial=rise*std::cos(turn)-across*std::sin(turn);
+        const M4 model=Basis(axis*along,radial*width,Cross(axis,radial)*width,center);
+        const Color steel=Color::Hex(i%2 ? 0x626c79 : 0x959faa);
+        r.Draw(r.chainLink,model,steel,.015f*width,Paint::Satin);
+        covered+=pitch*along;
+    }
+}
+
+V3 EyeHand(const Renderer &r, const Actor &actor)
+{
+    // The other hand swaps sides with the mallet, rather than having the
+    // mallet obscure the wrist and the near end of the chain.
+    float side=-1;
+    if(actor.held==Hammer) {
+        const float t=std::clamp((actor.attackAge-.09f)/.10f,0.f,1.f);
+        side=std::cos(PI*t)*(actor.hammerFromLeft ? 1.f : -1.f);
+    }
+    return r.eye+r.cameraForward*.66f+r.cameraRight*(.318f*side)-r.cameraUp*.203f;
 }
 
 } // namespace
@@ -83,13 +116,11 @@ void Chain(Renderer &r, V3 from, V3 tip)
 void DrawHook(Renderer &r, const Actor &actor)
 {
     if(!actor.hooking) return;
-    const V3 hand = actor.firstPerson ?
-        r.eye+r.cameraForward*.66f-r.cameraRight*.294f-r.cameraUp*.203f :
-        HookHand(actor);
+    const V3 hand = actor.firstPerson ? EyeHand(r,actor) : HookHand(actor);
     V3 tip = actor.hookPoint;
     if(tip.y<.015f) tip.y=.015f;
     if(LenSq(tip-(actor.at+Simulation::BodyOffset))>.68f)
-        Chain(r,hand,tip);
+        Chain(r,hand,tip,actor.firstPerson);
     if(actor.firstPerson)
         Oval(r,hand,{.082f,.073f,.084f},Sand.hands,.007f);
 }

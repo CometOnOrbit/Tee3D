@@ -33,6 +33,7 @@ endif()
 add_library(tee_renderer STATIC
     src/Renderer.cpp
     src/Geometry.cpp
+    src/HookGeometry.cpp
     src/Images.cpp
     src/Overlay.cpp
     src/assets/AssetPack.cpp
