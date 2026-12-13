@@ -41,7 +41,7 @@ void App::DrawScene()
     {
         DrawTee(player, yaw, playerColor, true);
         if(firstPerson)
-            DrawWeapon(camEye + aimDir * 1.05f + V3{0, -.75f, 0}, camYaw, weapon, playerColor);
+            DrawWeapon(camEye + aimDir * 1.05f + V3{0, -.75f, 0}, yaw, weapon, playerColor);
     }
 
     // Teeworlds pickups float just above the surface and remain the only
@@ -100,7 +100,7 @@ void App::DrawScene()
 
     DrawHUD();
     r.FlushUI();
-    r.Present();
+
 }
 
 } // namespace tee

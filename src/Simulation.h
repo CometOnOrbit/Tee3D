@@ -1,0 +1,78 @@
+#pragma once
+
+#include "GameTypes.h"
+#include "Input.h"
+
+namespace tee {
+
+// The simulation can be stepped with a supplied input frame without creating
+// a window, capturing the cursor or initializing Direct3D.
+struct Simulation {
+    static constexpr V3 BodyOffset{0, 1.04f, 0};
+    static constexpr float BodyRadius = .86f;
+    static constexpr float PlateHalfSize = 200;
+
+    InputFrame inputFrame{};
+    V3 player{}, velocity{};
+    float yaw{}, pitch{}, cameraDistance{6.75f};
+    V3 aimDir{0, 0, -1}, camEye{}, camTarget{}, aimPoint{};
+    bool firstPerson{}, grounded{true}, doubleJump{true};
+
+    float health{10}, armor{}, fireCooldown{}, hurtFlash{}, respawn{};
+    float attackAge{100}, hitConfirm{}, stride{};
+    int kills{}, weapon{Hammer};
+    std::array<int, WeaponCount> ammo{-1, 10, 5, 5, 5};
+    bool hook{};
+    V3 hookPoint{};
+    float hookLength{};
+
+    std::vector<Bot> bots;
+    std::vector<Pickup> pickups;
+    std::vector<Projectile> shots;
+    std::vector<Beam> beams;
+    std::vector<Effect> effects;
+    float time{}, messageTime{};
+    bool scoreboard{};
+    std::string message;
+
+    void InitWorld();
+    void Step(float dt);
+    void SyncCamera();
+    V3 Forward() const;
+    V3 Right() const;
+    V3 WorldAim() const;
+    V3 Muzzle() const;
+    void SetMessage(std::string text);
+    void Select(int w);
+    static const char* WeaponName(Weapon w);
+    void Fire();
+    void UpdateBots(float dt);
+    void UpdateProjectiles(float dt);
+
+private:
+    struct Contact {
+        float distance{};
+        int bot{-1};
+        bool floor{};
+    };
+
+    int aimedBot{-1}, hookBot{-1}, wheelRemainder{};
+    bool aimedFloor{};
+    float recharge{};
+
+    void ReadControls();
+    void ChangeView(bool toFirstPerson, float distance);
+    float CameraRise() const;
+    Contact Trace(V3 origin, V3 dir, float limit) const;
+    void MovePlayer(float dt);
+    void ResolveBodies(float previousY);
+    void UpdateHook(float dt);
+    void UpdatePickups(float dt);
+    void UpdateTimers(float dt);
+    void SpawnPlayer();
+    void HitBot(int index, float damage, V3 point);
+    void TakeDamage(float amount);
+    void Explode(V3 at);
+};
+
+} // namespace tee

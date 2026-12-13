@@ -118,9 +118,9 @@ void App::DrawHUD()
 	{
 		const float x = stripX + float(i) * (weaponW + weaponGap);
 		const bool selected = i == weapon;
-		const float alpha = owns[i] ? 1.0f : .52f;
+		const float alpha = 1.0f;
 		r.Text(x + 5, stripY + 4, .82f, std::to_string(i + 1), muted[0], muted[1], muted[2]);
-		const std::string count = ammo[i] < 0 ? "INF" : (owns[i] ? std::to_string(ammo[i]) : "--");
+		const std::string count = ammo[i] < 0 ? "INF" : std::to_string(ammo[i]);
 		r.Text(x + 22, stripY + 52, .92f, count,
 			selected ? cyan[0] : white[0], selected ? cyan[1] : white[1], selected ? cyan[2] : white[2]);
 		if(alpha < 1.0f)
