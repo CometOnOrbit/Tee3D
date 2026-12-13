@@ -71,7 +71,7 @@ void DrawActor(Renderer &r, const Actor &actor)
     // The hand that isn't on the prop reaches out to meet the hook.
     V3 freeHand = body-side*.779f+front*.17f-Up*.185f;
     if(actor.hooking)
-        freeHand = body-side*.60f+actor.look*.75f;
+        freeHand = HookHand(actor);
     else if(actor.held==Hammer)
         freeHand = body+side*.775f+front*.14f-Up*.197f;
     Oval(r,freeHand,{.368f,.337f,.394f},colors.hands,.039f);

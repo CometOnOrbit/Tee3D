@@ -140,6 +140,44 @@ void OrbitAndParallax()
     }
 }
 
+void HookStages()
+{
+    using Stage = HookLine::Stage;
+    Simulation s;
+    s.InitWorld();
+    s.inputFrame.mouseDown[1] = true;
+    s.Step(Tick);
+    CHECK(s.hook.stage == Stage::Flying && s.player.z == 0);
+    const V3 direction = s.hook.direction;
+    s.inputFrame.mouseDx = 280;
+    s.Step(Tick);
+    s.inputFrame.mouseDx = 0;
+    CHECK(LenSq(direction - s.hook.direction) == 0);
+    for(int i=0;i<24;++i) s.Step(Tick);
+    CHECK(s.hook.Attached() && s.hook.anchor == 0);
+    CHECK(s.player.z < 0);
+    CHECK(std::abs(Len(s.hook.point-s.bots[0].pos-s.BodyOffset)-s.BodyRadius)<.001f);
+    const V3 anchored = s.hook.point;
+    s.inputFrame = {};
+    s.Step(Tick);
+    CHECK(s.hook.stage == Stage::Returning && s.hook.point.z>anchored.z);
+    for(int i=0;i<40;++i) s.Step(Tick);
+    CHECK(!s.hook.Visible());
+
+    s.InitWorld();
+    s.pitch = .17f;
+    s.inputFrame.mouseDown[1] = true;
+    for(int i=0;i<120;++i) s.Step(Tick);
+    CHECK(s.hook.stage==Stage::Spent && !s.hook.Visible());
+    CHECK(LenSq(s.player)==0);
+    s.inputFrame = {};
+    s.Step(Tick);
+    s.pitch = -.47f;
+    s.inputFrame.mouseDown[1] = true;
+    for(int i=0;i<12;++i) s.Step(Tick);
+    CHECK(s.hook.Attached() && s.hook.anchor<0 && std::abs(s.hook.point.y)<.001f);
+}
+
 void CloseRangeAndPickups()
 {
     Simulation s;
@@ -153,10 +191,10 @@ void CloseRangeAndPickups()
             for(int i = 0; i < 480; ++i)
                 s.Step(Tick);
             const float distance = Len(s.player - s.bots[0].pos);
-            CHECK(s.hook && distance >= 2 * s.BodyRadius - .001f && distance < 3);
+            CHECK(s.hook.Attached() && distance >= 2 * s.BodyRadius - .001f && distance < 3);
             s.inputFrame = {};
             s.Step(Tick);
-            CHECK(!s.hook);
+            CHECK(!s.hook.Attached());
         }
         else if(w == Shotgun)
             Tap(s, VK_F5);
@@ -193,6 +231,7 @@ int main()
     CameraAndControls();
     StaticTargetsAndFeedback();
     OrbitAndParallax();
+    HookStages();
     CloseRangeAndPickups();
     std::puts("Simulation checks passed");
 }

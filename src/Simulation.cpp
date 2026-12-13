@@ -104,40 +104,6 @@ void Simulation::UpdateBots(float dt)
     }
 }
 
-void Simulation::UpdateHook(float dt)
-{
-    if(!inputFrame.mouseDown[1])
-    {
-        hook = false;
-        return;
-    }
-
-    const V3 center = player + BodyOffset;
-    if(!hook)
-    {
-        if((aimedBot < 0 && !aimedFloor) || Len(aimPoint - center) > 24)
-            return;
-        hook = true;
-        hookBot = aimedBot;
-        hookPoint = aimPoint;
-        if(hookBot >= 0)
-            hookPoint = bots[hookBot].pos + BodyOffset - WorldAim() * BodyRadius;
-        hookLength = Len(hookPoint - center);
-    }
-    const V3 offset = hookPoint - center;
-    const float distance = Len(offset);
-    if(distance > 30 || (hookBot >= 0 && !bots[hookBot].alive))
-    {
-        hook = false;
-        return;
-    }
-    // Reel even when the player starts at rest. Only the player is pulled;
-    // the targets are fixed anchors, not active opponents.
-    hookLength = std::max(1.35f, hookLength - 16 * dt);
-    if(distance > hookLength)
-        velocity += Normalize(offset) * (48 * dt);
-}
-
 void Simulation::ResolveBodies(float previousY)
 {
     constexpr float diameter = BodyRadius * 2;
@@ -253,7 +219,9 @@ void Simulation::Step(float dt)
     UpdateProjectiles(dt);
     if(!respawn)
     {
-        if(inputFrame.mouseDown[1] && !hook)
+        if(inputFrame.mousePressed[1] && hook.stage==HookLine::Stage::Returning)
+            hook = {};
+        if(inputFrame.mouseDown[1] && !hook.Visible())
             SyncCamera();
         MovePlayer(dt);
     }

@@ -60,8 +60,26 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     CAPTURE(shot("scoreboard.png"));
     reset();
     app.inputFrame.mouseDown[1] = true;
-    app.UpdateInput(1.f/60);
+    for(int i=0;i<10;++i) app.UpdateInput(1.f/120);
+    CAPTURE(shot("hook-flying.png"));
+    for(int i=0;i<12;++i) app.UpdateInput(1.f/120);
     CAPTURE(shot("hook.png"));
+    const auto allTargets=app.bots;
+    const auto allItems=app.pickups;
+    app.bots.resize(1);
+    app.pickups.clear();
+    app.r.View({-9.4f,2.38f,-3.1f},{0,1.04f,-4.63f});
+    CAPTURE(shot("hook-side.png",false));
+    app.bots=allTargets;
+    app.pickups=allItems;
+    app.inputFrame.keysPressed[VK_F5] = true;
+    app.UpdateInput(1.f/120);
+    CAPTURE(shot("hook-first.png"));
+    reset();
+    app.pitch=-.43f;
+    app.inputFrame.mouseDown[1]=true;
+    for(int i=0;i<16;++i) app.UpdateInput(1.f/120);
+    CAPTURE(shot("hook-floor.png"));
 
     CAPTURE(app.r.Resize(960,600));
     reset();

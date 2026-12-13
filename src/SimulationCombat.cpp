@@ -31,8 +31,8 @@ void Simulation::HitBot(int index, float damage, V3 point)
 
     bot.alive = false;
     bot.respawn = 3;
-    if(hook && hookBot == index)
-        hook = false;
+    if(hook.anchor == index)
+        hook.Release();
     ++kills;
     effects.push_back({EffectKind::Frag, bot.pos + BodyOffset, 0, bot.color});
     SetMessage("FRAG");
@@ -49,7 +49,7 @@ void Simulation::TakeDamage(float amount)
     if(health <= 0)
     {
         respawn = 2.2f;
-        hook = false;
+        hook = {};
         effects.push_back({EffectKind::Frag, player + BodyOffset});
         SetMessage("RESPAWNING");
     }

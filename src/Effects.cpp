@@ -3,28 +3,6 @@
 namespace tee::art {
 namespace {
 
-void Hook(Renderer &r, const Simulation &game)
-{
-    if(!game.hook) return;
-    const V3 start = game.firstPerson ?
-        r.eye+r.cameraForward*.47f-r.cameraRight*.19f-r.cameraUp*.118f :
-        game.player+Simulation::BodyOffset-game.Right()*.60f+game.WorldAim()*.75f;
-    const V3 delta = game.hookPoint-start;
-    const V3 along = Normalize(delta);
-    const float length = Len(delta);
-    if(length<.08f) return;
-
-    Rod(r,start,game.hookPoint,.052f,Color::Hex(0x606475),.011f);
-    const V3 vertical = Normalize(Cross(r.cameraForward,along));
-    if(LenSq(vertical)<.001f) return;
-    const int count = std::max(1,int(length/.157f));
-    for(int i=0; i<count; ++i) {
-        const V3 at = start+delta*((i+.5f)/count)-r.cameraForward*.035f;
-        Picture(r,"hook_chain",at,along*.21f,vertical*.16f);
-    }
-    Picture(r,"hook_head",game.hookPoint-along*.19f,along*.46f,vertical*.23f);
-}
-
 void Scatter(Renderer &r, const Effect &effect)
 {
     const bool spawn = effect.kind==EffectKind::Spawn;
@@ -77,7 +55,6 @@ void Scatter(Renderer &r, const Effect &effect)
 
 void DrawEffects(Renderer &r, const Simulation &game)
 {
-    Hook(r,game);
     for(const auto &shot : game.shots) {
         V3 p = shot.pos;
         V3 along = Normalize(shot.vel);

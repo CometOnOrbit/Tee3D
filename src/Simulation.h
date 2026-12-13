@@ -22,9 +22,7 @@ struct Simulation {
     float attackAge{100}, hitConfirm{}, stride{};
     int kills{}, weapon{Hammer};
     std::array<int, WeaponCount> ammo{-1, 10, 5, 5, 5};
-    bool hook{};
-    V3 hookPoint{};
-    float hookLength{};
+    HookLine hook;
 
     std::vector<Bot> bots;
     std::vector<Pickup> pickups;
@@ -56,8 +54,7 @@ private:
         bool floor{};
     };
 
-    int aimedBot{-1}, hookBot{-1}, wheelRemainder{};
-    bool aimedFloor{};
+    int wheelRemainder{};
     float recharge{};
 
     void ReadControls();

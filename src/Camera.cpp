@@ -87,8 +87,6 @@ void Simulation::SyncCamera()
     // the reticle. Aim through a visible sphere to its projected mid-plane:
     // switching views then preserves the same spot even at very close range.
     const Contact hit = Trace(pivot, aimDir, 160);
-    aimedBot = hit.bot;
-    aimedFloor = hit.floor;
     const float distance = hit.bot >= 0
         ? std::max(0.f, Dot(bots[hit.bot].pos + BodyOffset - pivot, aimDir))
         : hit.distance;

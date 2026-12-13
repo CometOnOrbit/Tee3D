@@ -8,6 +8,22 @@ enum Weapon { Hammer = 0, Gun, Shotgun, Grenade, Rifle, WeaponCount };
 enum class PickupType { WeaponItem, HealthItem, ArmorItem };
 enum class EffectKind { Hit, Frag, Spawn, Burst, Pickup };
 
+struct HookLine {
+    enum class Stage { Idle, Flying, Attached, Returning, Spent };
+
+    Stage stage{Stage::Idle};
+    V3 point{}, direction{};
+    float cable{}, travel{};
+    int anchor{-1};
+
+    bool Attached() const { return stage==Stage::Attached; }
+    bool Visible() const { return stage!=Stage::Idle && stage!=Stage::Spent; }
+    void Release() {
+        if(Visible()) stage=Stage::Returning;
+        anchor=-1;
+    }
+};
+
 // Targets have no controller or velocity. Their pose is also their spawn
 // pose; only the timers and life state change when they are hit.
 struct Bot {

@@ -37,9 +37,11 @@ void App::DrawScene(bool hud)
     local.clock = time;
     local.held = Weapon(weapon);
     local.airborne = !grounded;
-    local.hooking = hook;
+    local.hooking = hook.Visible();
+    local.hookPoint = hook.point;
     local.firstPerson = firstPerson;
     if(!firstPerson && respawn<=0) DrawActor(r,local);
+    if(respawn<=0) DrawHook(r,local);
     DrawEffects(r,*this);
     if(firstPerson && respawn<=0) {
         // Draw the same solid props in eye space without clipping them into

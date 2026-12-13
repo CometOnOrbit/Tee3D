@@ -16,7 +16,7 @@ inline constexpr Palette Blue{Color::Hex(0x3881ef),Color::Hex(0x77adff),Color::H
 inline Palette Team(int n) { return n < 0 ? Sand : (n==0 ? Red : Blue); }
 
 struct Actor {
-    V3 at{}, look{}, velocity{};
+    V3 at{}, look{}, velocity{}, hookPoint{};
     float heading{}, phase{}, attackAge{100}, hurt{}, spawn{}, clock{};
     Weapon held{Hammer};
     int team{-1};
@@ -48,6 +48,8 @@ void DrawActor(Renderer &r, const Actor &actor);
 void DrawHeldItem(Renderer &r, const Actor &actor, V3 center, Color hand);
 void DrawPickups(Renderer &r, const Simulation &game);
 void DrawEffects(Renderer &r, const Simulation &game);
+void DrawHook(Renderer &r, const Actor &actor);
+V3 HookHand(const Actor &actor);
 void DrawShadows(Renderer &r, const Simulation &game);
 
 } // namespace tee::art

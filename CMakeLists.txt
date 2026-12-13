@@ -12,6 +12,7 @@ endif()
 
 add_library(tee_simulation STATIC
     src/Camera.cpp
+    src/Hook.cpp
     src/Simulation.cpp
     src/SimulationCombat.cpp
 )
@@ -38,6 +39,7 @@ add_executable(tee3d WIN32
     src/TeeRenderer.cpp
     src/Props.cpp
     src/Effects.cpp
+    src/HookRenderer.cpp
     src/Preview.cpp
     src/HUD.cpp
     src/Input.cpp
