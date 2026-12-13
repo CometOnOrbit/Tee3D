@@ -141,6 +141,50 @@ void OrbitAndParallax()
     }
 }
 
+void KeepCharacterOnScreen()
+{
+    Simulation s;
+    s.InitWorld();
+    const float halfFov=std::tan(28*PI/180);
+    for(float distance:{4.65f,5.45f,6.75f,9.f,11.f}) {
+        for(float height:{0.f,.55f,2.f,7.f,12.f}) {
+            for(int j=-136;j<=118;++j) {
+                s.pitch=j*.01f;
+                s.player.y=height;
+                s.cameraDistance=distance;
+                s.SyncCamera();
+                CHECK(s.camEye.y>=.229f);
+                const V3 up=Cross(s.Right(),s.aimDir);
+                const V3 center=s.player+s.BodyOffset-s.camEye;
+                const float depth=Dot(center,s.aimDir);
+                const float heightOnScreen=Dot(center,up);
+                const float lower=heightOnScreen+halfFov*depth;
+                const float upper=halfFov*depth-heightOnScreen;
+                const float extent=s.BodyRadius*std::sqrt(1+halfFov*halfFov);
+                CHECK(upper>extent && lower>extent);
+                for(float z:{-.3f,.57f}) {
+                    const V3 foot=s.player+V3{0,.04f,z}-s.camEye;
+                    CHECK(Dot(foot,up)+Dot(foot,s.aimDir)*halfFov>0);
+                }
+            }
+        }
+    }
+    s.InitWorld();
+    const float start=Len(s.camEye-s.BodyOffset);
+    s.inputFrame.mouseDy=-640;
+    s.Step(Tick);
+    CHECK(Len(s.camEye-s.BodyOffset)<start-1.f);
+    const float peak=s.aimDir.y;
+    s.inputFrame.mouseDy=1;
+    s.Step(Tick);
+    CHECK(s.aimDir.y<peak);
+    s.inputFrame={};
+    s.inputFrame.keysDown[VK_CONTROL]=true;
+    s.inputFrame.wheel=WHEEL_DELTA;
+    s.Step(Tick);
+    CHECK(s.cameraDistance<6.75f && s.weapon==Hammer);
+}
+
 void HookStages()
 {
     using Stage = HookLine::Stage;
@@ -270,6 +314,7 @@ int main()
     CameraAndControls();
     StaticTargetsAndFeedback();
     OrbitAndParallax();
+    KeepCharacterOnScreen();
     HookStages();
     MovementResponse();
     CloseRangeAndPickups();

@@ -80,6 +80,20 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     app.inputFrame.mouseDown[1]=true;
     for(int i=0;i<16;++i) app.UpdateInput(1.f/120);
     CAPTURE(shot("hook-floor.png"));
+    reset();
+    app.Select(Grenade);
+    app.inputFrame.mouseDy=-750;
+    app.UpdateInput(1.f/60);
+    CAPTURE(shot("look-up.png"));
+    reset();
+    app.inputFrame.keysDown[VK_CONTROL]=true;
+    app.inputFrame.wheel=4*WHEEL_DELTA;
+    app.UpdateInput(1.f/60);
+    CAPTURE(shot("zoom.png"));
+    app.inputFrame={};
+    app.inputFrame.mouseDy=740;
+    app.UpdateInput(1.f/60);
+    CAPTURE(shot("look-down.png"));
 
     CAPTURE(app.r.Resize(960,600));
     reset();
