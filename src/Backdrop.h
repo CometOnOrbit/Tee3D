@@ -30,7 +30,8 @@ float SkyCloud(float2 p, float shape)
 }
 
 float3 SkyCloudBand(float3 sky, float azimuth, float altitude, float pixel,
-                    float count, float offset, float level, float radius, float opacity)
+                    float count, float offset, float level, float radius, float opacity,
+                    float backlight)
 {
     // Integral cell counts and periodic variation make the seam at +/- pi
     // invisible. Never differentiate the wrapped azimuth for anti-aliasing.
@@ -47,7 +48,9 @@ float3 SkyCloudBand(float3 sky, float azimuth, float altitude, float pixel,
     float edge = 1.0 - smoothstep(-aa, aa, SkyCloud(p, shape));
     float light = smoothstep(-aa, aa, p.y + 0.033 - 0.082 * (p.x - 0.13) * (p.x - 0.13));
     float3 cloud = lerp(float3(0.795, 0.898, 0.964), float3(0.994, 0.998, 1.000), light);
-    return lerp(sky, cloud, edge * opacity);
+    // Thin clouds become warm and translucent as they drift past the sun.
+    cloud = lerp(cloud, float3(1.0, 0.980, 0.868), 0.74 * backlight);
+    return lerp(sky, cloud, edge * opacity * (1.0 - 0.38 * backlight));
 }
 
 float4 PSSky(Out i) : SV_TARGET
@@ -71,20 +74,31 @@ float4 PSSky(Out i) : SV_TARGET
     float rays = smoothstep(-0.09, 0.09, cos(angle * 14.0));
     float shafts = rays * (1.0 - smoothstep(0.09, 0.69, dist)) * smoothstep(0.0, 0.12, elevation);
     sky = lerp(sky, float3(1.0, 0.976, 0.817), 0.28 * glow + 0.065 * shafts);
-    sky = lerp(sky, float3(1.0, 0.981, 0.804), 0.27 * exp2(-72.0 * dist * dist));
-    float halo = 1.0 - smoothstep(0.072 - pixel, 0.072 + pixel, dist);
+
+    // i.world is the unnormalised ray on the camera's unit-depth plane.
+    // Project only the centre, then measure the radius on that plane to keep
+    // the disc round even when looking well away from the sun. The square
+    // root preserves its apparent area without stretching either axis.
+    float depth = saturate(dot(sun, uWorld[3].xyz));
+    float areaScale = sqrt(max(depth, 0.6));
+    float3 offset = (i.world * depth - sun) * areaScale;
+    float radius = length(offset);
+    float aa = max(0.0001, 0.85 * uScreen.z * depth * areaScale);
+    float backlight = exp2(-72.0 * radius * radius);
+    sky = lerp(sky, float3(1.0, 0.981, 0.804), 0.27 * backlight);
+    float halo = 1.0 - smoothstep(0.072 - aa, 0.072 + aa, radius);
     sky = lerp(sky, float3(1.0, 0.987, 0.848), halo * 0.47);
-    float disc = 1.0 - smoothstep(0.062 - pixel, 0.062 + pixel, dist);
+    float disc = 1.0 - smoothstep(0.062 - aa, 0.062 + aa, radius);
     float3 gold = lerp(float3(1.0, 0.898, 0.558), float3(1.0, 0.994, 0.803),
-                       saturate(0.5 + tangent.y * 8.0));
+                       saturate(0.5 + dot(offset, normalize(uWorld[1].xyz)) * 8.0));
     sky = lerp(sky, gold, disc);
 
     if (elevation < 0.36)
     {
         float azimuth = atan2(ray.x, 0.000001 - ray.z);
         float t = uEyeTime.w;
-        sky = SkyCloudBand(sky, azimuth, elevation, pixel, 12.0, -0.07 + t * 0.0013, 0.065, 0.085, 0.48);
-        sky = SkyCloudBand(sky, azimuth, elevation, pixel, 6.0, -0.42 + t * 0.0021, 0.157, 0.162, 0.85);
+        sky = SkyCloudBand(sky, azimuth, elevation, pixel, 12.0, -0.07 + t * 0.0013, 0.065, 0.085, 0.48, 0.0);
+        sky = SkyCloudBand(sky, azimuth, elevation, pixel, 6.0, -0.42 + t * 0.0021, 0.157, 0.162, 0.85, backlight);
     }
     return float4(sky + SkyDither(i.p.xy), 1.0);
 }
