@@ -99,6 +99,47 @@ void StaticTargetsAndFeedback()
     }
 }
 
+void OrbitAndParallax()
+{
+    Simulation s;
+    s.InitWorld();
+    const V3 center = s.bots[0].pos + s.BodyOffset;
+    const float rise = Dot(s.camEye - s.BodyOffset, Cross(s.Right(), s.aimDir));
+    // A target grazing the camera must not make the boom jump several units.
+    for(float distance : {1.72f, 2.f, 3.f, 5.f, 6.75f})
+    {
+        s.player = s.bots[0].pos - V3{0, 0, distance};
+        V3 last{};
+        for(int step = -136; step <= 118; ++step)
+        {
+            s.pitch = step * .01f;
+            s.SyncCamera();
+            CHECK(Len(s.camEye - center) > s.BodyRadius + .15f);
+            CHECK(Len(s.camEye - last) < .08f || step == -136);
+            CHECK(Dot(s.aimDir, Normalize(s.aimPoint - s.camEye)) > .9999f);
+            last = s.camEye;
+        }
+    }
+    // A short-range third-person shot must converge from the hand, not
+    // travel parallel to the elevated camera ray.
+    for(float distance : {1.72f, 2.2f, 4.f, 9.f, 25.f})
+    {
+        s.InitWorld();
+        s.player = s.bots[0].pos + V3{0, 0, distance};
+        s.pitch = -std::asin(rise / distance);
+        s.SyncCamera();
+        Tap(s, VK_F5);
+        const V3 prop = s.Muzzle() - s.camEye;
+        CHECK(Dot(prop, s.Right()) > .1f && Dot(prop, s.Right()) < .35f);
+        CHECK(Dot(prop, s.aimDir) > 1.f);
+        Tap(s, VK_F5);
+        CHECK(Len(s.aimPoint - center) < .001f);
+        s.Select(Rifle);
+        s.Fire();
+        CHECK(s.bots[0].health == 6);
+    }
+}
+
 void CloseRangeAndPickups()
 {
     Simulation s;
@@ -151,6 +192,7 @@ int main()
 {
     CameraAndControls();
     StaticTargetsAndFeedback();
+    OrbitAndParallax();
     CloseRangeAndPickups();
     std::puts("Simulation checks passed");
 }

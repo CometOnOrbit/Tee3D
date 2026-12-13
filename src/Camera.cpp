@@ -82,27 +82,6 @@ void Simulation::SyncCamera()
     const V3 up = Cross(Right(), aimDir);
     const V3 center = player + BodyOffset;
     const V3 pivot = center + (firstPerson ? EyeLift : up * CameraRise());
-    float boom = firstPerson ? 0.f : cameraDistance;
-
-    if(!firstPerson)
-    {
-        // Shorten the boom along the view ray. Neither the plate nor a bot
-        // behind us can get between the player and the eye, and the center
-        // ray is unchanged by the correction.
-        if(aimDir.y > 0)
-            boom = std::min(boom, (pivot.y - .32f) / aimDir.y);
-        for(const Bot& bot : bots)
-        {
-            if(!bot.alive || Dot(bot.pos - player, aimDir) >= 0)
-                continue;
-            const float entry = SphereEntry(pivot, -aimDir, bot.pos + BodyOffset, BodyRadius + .24f);
-            if(entry >= 0)
-                boom = std::min(boom, entry);
-        }
-    }
-
-    camEye = pivot - aimDir * boom;
-    camTarget = camEye + aimDir * 10;
 
     // Begin at the player's depth so targets behind the player never steal
     // the reticle. Aim through a visible sphere to its projected mid-plane:
@@ -114,6 +93,19 @@ void Simulation::SyncCamera()
         ? std::max(0.f, Dot(bots[hit.bot].pos + BodyOffset - pivot, aimDir))
         : hit.distance;
     aimPoint = pivot + aimDir * distance;
+
+    camEye = pivot;
+    if(!firstPerson)
+    {
+        // On a level test plate every target has the same ceiling. Keep the
+        // camera above it rather than snapping the boom in and out whenever
+        // a target crosses behind the player. Looking upward still preserves
+        // the original world-space point picked by the controller.
+        camEye = pivot - aimDir * cameraDistance;
+        camEye.y = std::max(camEye.y, BodyOffset.y + BodyRadius + .45f);
+        aimDir = Normalize(aimPoint - camEye);
+    }
+    camTarget = camEye + aimDir * 10;
 }
 
 V3 Simulation::WorldAim() const
@@ -124,8 +116,13 @@ V3 Simulation::WorldAim() const
 
 V3 Simulation::Muzzle() const
 {
-    V3 point = player + BodyOffset + Right() * .82f + WorldAim() * 1.1f;
-    point.y = std::max(.12f, point.y - .1f);
+    // The eye-space prop is smaller and closer to the screen center. Match
+    // its front so a beam never appears to emerge from the screen edge.
+    const V3 right = Right();
+    V3 point = firstPerson
+        ? camEye + aimDir * 1.10f + right * .25f - Cross(right, aimDir) * .145f
+        : player + BodyOffset + right * .82f + WorldAim() * 1.10f - V3{0, .1f, 0};
+    point.y = std::max(.12f, point.y);
     return point;
 }
 
