@@ -3,6 +3,7 @@
 #include "Transport.h"
 #include "Tuning.h"
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <sstream>
 #include <thread>
@@ -34,15 +35,27 @@ struct NetworkClient::Session {
     std::deque<std::string> frames,commands;
     std::deque<MoveSample> sent;
     ControlsState input;
-    bool haveInput{},predictionReady{};
+    bool haveInput{},predictionReady{},udp{};
+    std::string retrying;
 
     void Run() {
         Transport transport;
         std::string packet;
-        if(!transport.Connect(Host,Port) || stop || !transport.Receive(packet)) {
-            Fail("连接失败，请重试");
-            return;
+        for(int attempt=0;!stop;++attempt) {
+            if(transport.Connect(Host,Port) && !stop && transport.Receive(packet)) break;
+            if(stop) return;
+            if(attempt || transport.LastFailure()==Transport::Failure::Identity ||
+               transport.LastFailure()==Transport::Failure::Setup) {
+                Fail(transport.Error());
+                return;
+            }
+            {
+                std::scoped_lock guard(mutex);
+                retrying=std::string(transport.Error())+"，正在重试";
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(350));
         }
+        if(stop) return;
         if(packet=="full") { Fail("房间已满"); return; }
         if(packet.size()<8 || packet.substr(0,6)!="hello " || packet[6]<'1' ||
            packet[6]>'8' || packet.substr(8)!=RoomName) {
@@ -50,25 +63,42 @@ struct NetworkClient::Session {
             return;
         }
         const int assigned=packet[6]-'0';
+        if(!transport.StartRealtime(assigned)) { Fail("房间握手失败"); return; }
         int untilSample=0;
         uint32_t sequence=0;
-        // The host's 50 Hz snapshots pace outgoing input, independent of
-        // refresh rate. Only swap bounded queues while holding the mutex.
-        while(!stop && transport.Receive(packet)) {
-            if(packet=="removed") { Fail("已离开房间"); return; }
+        using Clock=std::chrono::steady_clock;
+        using namespace std::chrono_literals;
+        auto next=Clock::now(),last=next;
+        // Input is paced by our own clock, not by incoming snapshot bursts.
+        while(!stop) {
+            const auto delay=std::chrono::ceil<std::chrono::milliseconds>(next-Clock::now());
+            const int result=transport.Next(packet,int(std::clamp(delay,0ms,20ms).count()));
+            const auto now=Clock::now();
+            if(result<0) { Fail("连接已断开"); return; }
+            if(now-last>6s) { Fail("等待服务器快照超时"); return; }
+            if(result>0) {
+                if(packet=="removed") { Fail("已离开房间"); return; }
+                last=now;
+            }
+            const bool due=now>=next;
+            if(due) next=std::max(next+20ms,now+5ms);
             std::deque<std::string> outgoing;
+            std::string movement;
             {
                 std::scoped_lock guard(mutex);
                 if(stop) return;
                 number=assigned;
-                if(--untilSample<=0) {
+                udp=transport.Udp();
+                if(due && --untilSample<=0) {
                     ping=transport.Ping();
                     untilSample=12;
                 }
-                if(frames.size()>=8) frames.pop_front();
-                frames.push_back(std::move(packet));
+                if(result>0) {
+                    if(frames.size()>=16) frames.pop_front();
+                    frames.push_back(std::move(packet));
+                }
                 outgoing.swap(commands);
-                if(haveInput) {
+                if(haveInput && due) {
                     // Probe once alongside a normal input. An older server
                     // ignores the probe and continues receiving working controls.
                     const bool sequenced=predictionReady || !sequence;
@@ -80,7 +110,7 @@ struct NetworkClient::Session {
                     // Consume clears edges, so the probe cannot repeat a
                     // jump or click even if it crosses a server tick.
                     if(!predictionReady) outgoing.push_back(input.Consume());
-                    if(sequenced) outgoing.push_back(input.Consume()+" "+std::to_string(sequence));
+                    if(sequenced) movement=input.Consume()+" "+std::to_string(sequence);
                 }
             }
             for(auto &line:outgoing) {
@@ -88,6 +118,9 @@ struct NetworkClient::Session {
                 const bool ok=transport.Send(line);
                 SecureZeroMemory(line.data(),line.size());
                 if(!ok) { Fail("连接已断开"); return; }
+            }
+            if(!movement.empty() && !stop && !transport.SendInput(movement)) {
+                Fail("发送操作失败"); return;
             }
         }
         Fail("连接已断开");
@@ -118,7 +151,9 @@ void NetworkClient::Disconnect()
     link.reset();
     id=0;
     pingMs=-1;
-    prediction.pending.clear();
+    udp=false;
+    prediction.Reset();
+    motion={};
     lastAck=0;
     extrapolated=0;
     status.clear();
@@ -160,7 +195,7 @@ void NetworkClient::Predict(App &app,float dt)
     dt=std::min(dt,horizon-extrapolated);
     if(dt<=0) return;
     extrapolated+=dt;
-    app.PredictMovement(dt);
+    prediction.Advance(app,dt);
 }
 
 void NetworkClient::Poll(App &app)
@@ -176,6 +211,8 @@ void NetworkClient::Poll(App &app)
         sent.swap(link->sent);
         number=link->number;
         pingMs=link->ping;
+        udp=link->udp;
+        if(!id && !link->retrying.empty()) status=link->retrying;
         error=link->error;
     }
     auto failure=[&](std::string_view text){
@@ -252,6 +289,7 @@ void NetworkClient::Poll(App &app)
                    LenSq(e.pos-app.arena.spawn-App::BodyOffset)<.0001f;
         });
         reset|=changed || observer!=app.spectator || dead!=(app.respawn>0) || app.time<time || spawned;
+        motion.Push(app,changed || observer!=app.spectator);
         if(!changed && observer==app.spectator) {
             // Do not rewind the local mouse to the delayed server view.
             app.yaw=yaw;

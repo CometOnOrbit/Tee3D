@@ -104,7 +104,7 @@ class PauseMenu {
         Text({57,188,755,34},RoomName,26,gold,0);
         auto status=app.network.Status();
         if(status.empty()) status=online ? "已连接" : pending ? "正在连接" : "本地游玩";
-        Text({57,220,755,31},status,21,white,0);
+        Text({57,220,755,31},std::string(status)+(online ? (app.network.Udp() ? "    UDP" : "    TCP") : ""),21,white,0);
         Text({0,268,width,26},std::string("Tee 3D   ")+Version,19,white,1);
         if(Button({852,199,230,42},online ? "断开连接" : pending ? "取消连接" : "连接服务器")) {
             if(online || pending) app.DisconnectRoom();

@@ -186,6 +186,36 @@ void ChatBroadcast()
     CHECK(frame.find('\n')<300 && frame.find("chat 1 "+std::string(240,'4'))!=frame.npos);
 }
 
+void DeltaFrames()
+{
+    wire::SnapshotDelta encoder,decoder;
+    std::string full(65536,'0');
+    for(int n=0;n<32;++n) {
+        for(int i=1+n;i<65536;i+=100+n) full[i]=char(n);
+        full[65535]=char(n);
+        full.replace(44,630,630,char(255-n));
+        auto packet=encoder.Encode(full);
+        CHECK(packet.size()<=full.size());
+        CHECK(decoder.Decode(packet) && packet==full);
+    }
+    for(auto invalid:{std::string("\xd1xx"),std::string("\xd1xxx")}) {
+        wire::SnapshotDelta empty;
+        CHECK(!empty.Decode(invalid));
+    }
+    Controller c(Verify);
+    CHECK(c.Join()==1 && c.Join()==2);
+    c.Command(1,"i delta1");
+    wire::SnapshotDelta state;
+    auto first=c.Frame(1);
+    CHECK(first.front()=='1' && state.Decode(first));
+    c.Tick();
+    auto patch=c.Frame(1);
+    CHECK(patch.size()<first.size()/4 && state.Decode(patch) && first!=patch);
+    CHECK(c.Frame(2).front()=='1');
+    c.Leave(1);
+    CHECK(c.Join()==1 && c.Frame(1).front()=='1');
+}
+
 void PredictionAck()
 {
     Controller c(Verify);
@@ -255,6 +285,7 @@ int main()
     Ballots();
     ChatBroadcast();
     PredictionAck();
+    DeltaFrames();
     ControlsAndLimits();
     std::puts("Room controller checks passed");
 }

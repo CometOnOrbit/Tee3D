@@ -221,6 +221,12 @@ void Controller::Command(int id,std::string_view line)
     const auto cmd=words.token[0],arg=words.token[1];
     const size_t n=words.count-1;
     if(cmd=="i") {
+        // An older room ignores this non-movement input and keeps sending
+        // full frames. Clients that never opt in are unchanged.
+        if(n==1 && arg=="delta1") {
+            if(!p.delta) p.delta.emplace();
+            return;
+        }
         uint32_t sequence=0;
         if(words.count==9 && (!words.Read(8,sequence) || sequence<=p.received)) return;
         if(Controls(room.seats[id],words)) {
@@ -296,7 +302,7 @@ void Controller::Tick()
     for(auto &p:players) p.simulated=p.received;
 }
 
-std::string Controller::Frame(int id)
+std::string Controller::Frame(int id,bool *notice)
 {
     if(Kicked(id)) return {};
     std::ostringstream header;
@@ -310,6 +316,7 @@ std::string Controller::Frame(int id)
     } else header<<"0 0 0 0 0 0 0 ";
     auto &notices=players[id].notices;
     auto &viewer=players[id];
+    if(notice) *notice=!notices.empty() || (!viewer.name.empty() && now>=viewer.nextRoster);
     // Only clients that sent a name understand this notice. Full rosters
     // clear reused seats; repeat in case a snapshot was lost on a slow PC.
     if(!notices.empty()) header<<notices.front();
@@ -332,6 +339,7 @@ std::string Controller::Frame(int id)
         return {};
     }
     if(!notices.empty()) notices.pop_front();
+    if(!notice && viewer.delta) return viewer.delta->Encode(std::move(frame.data));
     return std::move(frame.data);
 }
 

@@ -1,10 +1,61 @@
 #include "Game.h"
+#include "Realtime.h"
 #include <cstdio>
 #include <cstdlib>
 
 void tee::App::DrawScene(bool) {}
 
 #define CHECK(c) do { if(!(c)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#c); std::exit(1); } } while(false)
+
+static void Realtime()
+{
+    using namespace tee;
+    wire::Datagram client,server;
+    std::string packet,plain;
+    CHECK(client.Seal(2,false,"P",packet));
+    CHECK(!server.Open(1,true,packet,plain));
+    CHECK(!server.Open(2,false,packet,plain));
+    auto damaged=packet;
+    damaged.back()^=1;
+    CHECK(!server.Open(2,true,damaged,plain));
+    CHECK(server.Open(2,true,packet,plain) && plain=="P");
+    CHECK(!server.Open(2,true,packet,plain));
+    CHECK(server.Seal(2,true,"response",packet));
+    CHECK(client.Open(2,false,packet,plain) && plain=="response");
+    CHECK(!client.Seal(2,false,std::string(1200,'X'),packet));
+
+    // Deliberately lose one update and deliver it out of order.
+    wire::History host,viewer;
+    std::string state(80,'0');
+    auto key=host.Pack(state,0);
+    CHECK(viewer.Unpack(key)==wire::History::Frame && key==state);
+    state[9]='X';
+    auto lost=host.Pack(state,1);
+    state[14]='Y';
+    auto next=host.Pack(state,1);
+    CHECK(next.size()<state.size() && viewer.Unpack(next)==wire::History::Frame && next==state);
+    CHECK(viewer.Unpack(lost)==wire::History::Skip && viewer.newest==3);
+    for(int i=0;i<34;++i) host.Pack(state,1);
+    auto full=host.Pack(state,1);
+    CHECK(viewer.Unpack(full)==wire::History::Frame && full==state);
+
+    RemoteMotion interp;
+    Simulation s;
+    s.bots.resize(1);
+    s.bots[0].yaw=3.1f;
+    interp.Push(s,true);
+    s.time=.02f;
+    s.bots[0].pos.x=.4f;
+    s.bots[0].yaw=-3.1f;
+    interp.Push(s,false);
+    const auto first=interp.SampleFrame(.035f)[0];
+    CHECK(first.pos.x>0 && first.pos.x<.4f && std::abs(first.yaw)>3);
+    CHECK(interp.SampleFrame(.005f)[0].pos.x>first.pos.x && s.bots[0].pos.x==.4f);
+    s.bots[0].pos.x=50;
+    s.time=.04f;
+    interp.Push(s,false);
+    CHECK(interp.SampleFrame(.001f)[0].pos.x==50);
+}
 
 static void MovementPrediction()
 {
@@ -68,10 +119,98 @@ static void MovementPrediction()
     }
 }
 
+static void PredictionSmoothing()
+{
+    using namespace tee;
+    auto room=[] {
+        Simulation game;
+        game.InitWorld();
+        game.bots.clear();
+        game.pickups.clear();
+        return game;
+    };
+
+    // A packet changes the correction target, not the displayed position.
+    // Splitting one frame into four yields the same convergence even when
+    // another copy of the snapshot arrives midway.
+    auto settle=[&](int frames) {
+        Prediction p;
+        auto snapshot=room();
+        snapshot.player.x=.5f;
+        auto s=snapshot;
+        p.Reconcile(s,1,{},0,false);
+        CHECK(Len(s.player)<.0001f);
+        for(int i=0;i<frames;++i) {
+            const V3 previous=s.player;
+            if(i==2) {
+                s=snapshot;
+                p.Reconcile(s,1,previous,0,false);
+                CHECK(Len(s.player-previous)<.0001f);
+            }
+            p.Advance(s,.02f/frames);
+            CHECK(s.player.x>previous.x && s.player.x<.5f);
+        }
+        return s.player.x;
+    };
+    CHECK(std::abs(settle(1)-settle(4))<.0001f);
+
+    // A perpendicular correction cannot slow strafing, delay a jump,
+    // consume a second jump or feed back into the next physics step.
+    Prediction p;
+    auto s=room();
+    auto reference=s;
+    p.Reconcile(s,1,{0,0,.4f},0,false);
+    for(int i=0;i<30;++i) {
+        s.inputFrame.keysDown['D']=true;
+        s.inputFrame.keysPressed[VK_SPACE]=i==3;
+        reference.inputFrame=s.inputFrame;
+        reference.PredictMovement(.01f);
+        p.Advance(s,.01f);
+        CHECK(std::abs(s.player.x-reference.player.x)<.0001f);
+        CHECK(std::abs(s.player.y-reference.player.y)<.0001f);
+        CHECK(Len(s.velocity-reference.velocity)<.0001f);
+        CHECK(s.doubleJump==reference.doubleJump && s.grounded==reference.grounded);
+    }
+    CHECK(Len(s.player-reference.player)<.002f);
+
+    s=room();
+    s.player.y=.01f;
+    s.velocity.y=-4;
+    s.grounded=false;
+    p.Reconcile(s,1,{0,.2f,0},0,false);
+    p.Advance(s,.005f);
+    CHECK(s.grounded && s.player.y==0);
+    p.Reconcile(s,1,{0,.4f,0},0,false);
+    CHECK(s.player.y==0);
+
+    // Valid endpoints but sweeping the character hull clips this corner.
+    s.arena.id=ArenaId::DM1;
+    s.arena.solids={{{0,0,0},{1,3,1}}};
+    s.player={-.9f,0,-.5f};
+    const auto corner=s.player;
+    p.Reconcile(s,2,{-.5f,0,-.9f},0,false);
+    CHECK(Len(s.player-corner)<.0001f);
+    s.player={-.8f,3,.5f};
+    p.Reconcile(s,2,{-1.1f,3,.5f},0,false);
+    CHECK(s.player.x==-.8f);
+
+    s=room();
+    p.Reconcile(s,3,{3,0,0},0,false);
+    CHECK(s.player.x==0); // Teleports snap immediately.
+    p.Reconcile(s,4,{.5f,0,0},0,false);
+    CHECK(s.player.x==.5f);
+    s=room();
+    p.Reconcile(s,5,{.5f,0,0},0,true);
+    p.Advance(s,.01f);
+    CHECK(Len(s.player)==0);
+}
+
 int main()
 {
     using namespace tee;
     MovementPrediction();
+    Realtime();
+    PredictionSmoothing();
     {
         App view;
         view.InitWorld();

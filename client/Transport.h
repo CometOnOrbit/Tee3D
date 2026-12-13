@@ -18,11 +18,21 @@ public:
     bool Connect(const char *ip,int port);
     bool Send(std::string_view message);
     bool Receive(std::string &message);
+    bool StartRealtime(int seat);
+    bool SendInput(std::string_view line);
+    int Next(std::string &message,int timeoutMs);
+    bool Udp() const;
+    size_t UdpFrames() const;
+    size_t ReceivedBytes() const;
+    enum class Failure { None, Setup, Timeout, Network, Refused, Handshake, Identity, Welcome };
+    Failure LastFailure() const { return failure; }
+    const char *Error() const;
     int Ping() const;
 
 private:
     struct Stream;
     std::unique_ptr<Stream> stream;
+    Failure failure{};
 };
 
 } // namespace tee

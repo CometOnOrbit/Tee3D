@@ -10,6 +10,7 @@
 #include <wincrypt.h>
 
 #include "Transport.h"
+#include "RealtimeClient.h"
 #include "RoomPin.h"
 #include <algorithm>
 #include <array>
@@ -43,6 +44,9 @@ bool Pinned(CtxtHandle &context)
 } // namespace
 
 struct Transport::Stream {
+    std::unique_ptr<RealtimeClient> live;
+    sockaddr_in address{};
+    Failure stage{Failure::Setup};
     SOCKET socket=INVALID_SOCKET;
     bool winsock{};
     CredHandle credentials{};
@@ -62,6 +66,7 @@ struct Transport::Stream {
 
     ~Stream()
     {
+        live.reset();
         if(SecIsValidHandle(&context)) DeleteSecurityContext(&context);
         if(SecIsValidHandle(&credentials)) FreeCredentialsHandle(&credentials);
         if(socket!=INVALID_SOCKET) closesocket(socket);
@@ -99,12 +104,18 @@ struct Transport::Stream {
         if(socket==INVALID_SOCKET || ioctlsocket(socket,FIONBIO,&nonblocking)!=0 ||
            setsockopt(socket,IPPROTO_TCP,TCP_NODELAY,reinterpret_cast<const char*>(&on),sizeof(on))!=0)
             return false;
+        address=addr;
+        stage=Failure::Network;
         if(connect(socket,reinterpret_cast<const sockaddr*>(&addr),sizeof(addr))!=0) {
-            if(WSAGetLastError()!=WSAEWOULDBLOCK || !Wait(true)) return false;
+            if(WSAGetLastError()!=WSAEWOULDBLOCK) return false;
+            const bool ready=Wait(true);
             int error=0,len=sizeof(error);
-            if(getsockopt(socket,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&error),&len)!=0 ||
-               error!=0) return false;
+            if(getsockopt(socket,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&error),&len)!=0) return false;
+            if(error==WSAECONNREFUSED) stage=Failure::Refused;
+            else if(error==WSAETIMEDOUT || (!ready && GetTickCount64()>=deadline)) stage=Failure::Timeout;
+            if(!ready || error!=0) return false;
         }
+        stage=Failure::Handshake;
         return Handshake(ip);
     }
 
@@ -176,7 +187,10 @@ struct Transport::Stream {
             first=false;
             KeepExtra(in[1].BufferType==SECBUFFER_EXTRA ? in[1].cbBuffer : 0);
             if(result==SEC_E_OK) {
-                if(!(attributes&ISC_RET_CONFIDENTIALITY) || !Pinned(context)) return false;
+                if(!(attributes&ISC_RET_CONFIDENTIALITY) || !Pinned(context)) {
+                    stage=Failure::Identity;
+                    return false;
+                }
                 if(QueryContextAttributesW(&context,SECPKG_ATTR_STREAM_SIZES,&sizes)!=SEC_E_OK ||
                    sizes.cbMaximumMessage<4) return false;
                 record.resize(size_t(sizes.cbHeader)+sizes.cbMaximumMessage+sizes.cbTrailer);
@@ -256,6 +270,7 @@ Transport::~Transport()=default;
 int Transport::Ping() const
 {
     if(!stream) return -1;
+    if(Udp() && stream->live->ping>0) return stream->live->ping;
     DWORD version=0,received=0;
     TCP_INFO_v0 info{};
     if(WSAIoctl(stream->socket,SIO_TCP_INFO,&version,sizeof(version),&info,sizeof(info),
@@ -266,12 +281,68 @@ int Transport::Ping() const
 bool Transport::Connect(const char *ip,int port)
 {
     stream.reset();
+    failure=Failure::Setup;
     if(!ip || port<1 || port>65535) return false;
     auto candidate=std::make_unique<Stream>();
-    if(!candidate->Open(ip,port)) return false;
+    if(!candidate->Open(ip,port)) { failure=candidate->stage; return false; }
     // Neither Send nor Receive can see an unverified stream.
     stream=std::move(candidate);
+    failure=Failure::None;
     return true;
+}
+
+const char *Transport::Error() const
+{
+    switch(failure) {
+    case Failure::Timeout: return "TCP 连接超时";
+    case Failure::Refused: return "服务器拒绝连接";
+    case Failure::Network: return "无法连接服务器 TCP 端口";
+    case Failure::Handshake: return "TLS 握手失败";
+    case Failure::Identity: return "服务器证书不匹配";
+    case Failure::Welcome: return "已连接，但未收到房间信息";
+    default: return "网络初始化失败";
+    }
+}
+
+bool Transport::StartRealtime(int seat)
+{
+    if(!stream || seat<1 || seat>8) return false;
+    stream->live=std::make_unique<RealtimeClient>();
+    stream->live->seat=seat;
+    stream->live->address=stream->address;
+    return Send("i delta1") && Send("i udp1");
+}
+
+bool Transport::Udp() const
+{
+    return stream && stream->live && stream->live->Live();
+}
+
+size_t Transport::UdpFrames() const { return stream && stream->live ? stream->live->udpFrames : 0; }
+size_t Transport::ReceivedBytes() const { return stream && stream->live ? stream->live->bytes : 0; }
+
+bool Transport::SendInput(std::string_view line)
+{
+    return (stream && stream->live && stream->live->SendInput(line)) || Send(line);
+}
+
+int Transport::Next(std::string &message,int timeoutMs)
+{
+    if(!stream || !stream->live) return -1;
+    auto &s=*stream;
+    auto &rt=*s.live;
+    rt.Probe();
+    if(!s.pending && s.plaintext.empty()) {
+        fd_set ready{};
+        FD_SET(s.socket,&ready);
+        if(rt.fd!=INVALID_SOCKET) FD_SET(rt.fd,&ready);
+        timeval delay{0,1000L*std::clamp(timeoutMs,0,100)};
+        const int count=select(0,&ready,nullptr,nullptr,&delay);
+        if(count<=0) return count;
+        if(!FD_ISSET(s.socket,&ready)) return rt.Receive(message);
+    }
+    if(!s.ReadFrame(message)) return -1;
+    return rt.Reliable(message);
 }
 
 bool Transport::Send(std::string_view message)
@@ -286,6 +357,7 @@ bool Transport::Receive(std::string &message)
 {
     message.clear();
     if(stream && stream->ReadFrame(message)) return true;
+    failure=Failure::Welcome;
     stream.reset();
     return false;
 }

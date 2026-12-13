@@ -1,6 +1,7 @@
 #pragma once
 #include "Room.h"
 #include "Vote.h"
+#include "SnapshotDelta.h"
 #include <deque>
 #include <functional>
 #include <optional>
@@ -16,7 +17,7 @@ struct Controller {
     bool Kicked(int id) const;
     void Command(int id,std::string_view line);
     void Tick();
-    std::string Frame(int id);
+    std::string Frame(int id,bool *notice=nullptr);
 
 private:
     using TickNumber=uint64_t;
@@ -25,6 +26,7 @@ private:
         TickNumber lastInput{},window{},nextAuth{},nextObserve{},nextVote{},nextChat{};
         unsigned commands{};
         uint32_t received{},simulated{};
+        std::optional<wire::SnapshotDelta> delta;
         std::string name;
         TickNumber nextRoster{};
         std::deque<std::string> notices;

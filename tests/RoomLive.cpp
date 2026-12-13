@@ -1,13 +1,92 @@
 #include "Game.h"
 #include "Transport.h"
+#include "SnapshotDelta.h"
 #include <cstdio>
 #include <fstream>
 #include <thread>
+#include <chrono>
 
 void tee::App::DrawScene(bool) {}
 using namespace tee;
+
+// A single idle client. No votes, admin commands, or room mutations.
+static int MeasureStream(bool delta,bool udp=false,bool fallback=false)
+{
+    using Clock=std::chrono::steady_clock;
+    auto start=Clock::now();
+    Transport room;
+    std::string message;
+    if(!room.Connect("127.0.0.1",21451) || !room.Receive(message) ||
+       !message.starts_with("hello ")) return 21;
+    const auto joined=Clock::now();
+    wire::SnapshotDelta decoder;
+    if(udp && !room.StartRealtime(message[6]-'0')) return 26;
+    if(!udp && delta && !room.Send("i delta1")) return 24;
+    auto previous=joined;
+    std::vector<double> gaps;
+    size_t bytes=0;
+    int late=0;
+    auto next=joined;
+    int sequence=0;
+    size_t before=0,after=0;
+    bool tcpWindow=false;
+    for(int i=0;i<251;++i) {
+        if(udp) {
+            while(true) {
+                if(Clock::now()-joined>std::chrono::seconds(12)) return 27;
+                if(Clock::now()>=next) {
+                    auto line="i 0 0 0 -1 0 0 6.75 "+std::to_string(++sequence);
+                    // Withhold UDP inputs and acknowledgements on this client
+                    // only; the room should switch to TLS and later recover.
+                    if(fallback && i>=55 && i<130) {
+                        if(!room.Send(line)) return 23;
+                    } else if(!room.SendInput(line)) return 23;
+                    next+=std::chrono::milliseconds(20);
+                }
+                const auto wait=std::chrono::ceil<std::chrono::milliseconds>(next-Clock::now());
+                const int got=room.Next(message,int(wait.count()));
+                if(got<0) return 28;
+                if(got) break;
+            }
+        } else if(!room.Receive(message)) return 22;
+        const auto now=Clock::now();
+        if(fallback) {
+            if(i==55) before=room.UdpFrames();
+            if(i>=87 && i<130 && !room.Udp()) tcpWindow=true;
+            if(i==130) after=room.UdpFrames();
+        }
+        if(i) {
+            const auto ms=std::chrono::duration<double,std::milli>(now-previous).count();
+            gaps.push_back(ms);
+            if(ms>40) ++late;
+        }
+        previous=now;
+        bytes+=message.size();
+        if(!decoder.Decode(message)) return 25;
+        if(!udp && !room.Send("i 0 0 0 -1 0 0 6.75 "+std::to_string(i+1))) return 23;
+    }
+    std::sort(gaps.begin(),gaps.end());
+    const auto seconds=std::chrono::duration<double>(previous-joined).count();
+    if(udp) {
+        bytes=room.ReceivedBytes();
+        std::printf("Actual UDP snapshots: %zu/251\n",room.UdpFrames());
+        if(fallback) {
+            if(!before || !tcpWindow || room.UdpFrames()<=after) return 29;
+            std::puts("UDP -> TCP -> UDP on a single uninterrupted session passed.");
+        }
+    }
+    std::printf("TLS+hello %.1f ms, RTT %d ms; %.1f Hz, %.1f KB/s, gaps: p50 %.1f, p95 %.1f, p99 %.1f, max %.1f ms, >40ms: %d/250\n",
+        std::chrono::duration<double,std::milli>(joined-start).count(),room.Ping(),250/seconds,
+        bytes/seconds/1000,gaps[125],gaps[237],gaps[247],gaps.back(),late);
+    return 0;
+}
+
 int main(int argc,char**argv)
 {
+    if(argc==2 && std::string_view(argv[1])=="--timing") return MeasureStream(true);
+    if(argc==2 && std::string_view(argv[1])=="--timing-udp") return MeasureStream(true,true);
+    if(argc==2 && std::string_view(argv[1])=="--fallback") return MeasureStream(true,true,true);
+    if(argc==2 && std::string_view(argv[1])=="--timing-full") return MeasureStream(false);
     const bool full=argc==2 && std::string_view(argv[1])=="--private-check";
     App a,b;
     a.InitWorld();
@@ -34,9 +113,15 @@ int main(int argc,char**argv)
         a.PeerName(peer)==b.profile.name && b.PeerName(id)==a.profile.name;})) return 18;
     if(a.Owns(Grenade) || b.Owns(Rifle)) return 19;
     std::puts("Names, prediction acknowledgements and spawn inventory passed.");
+    for(int n=0;n<150 && (!a.network.Udp() || !b.network.Udp());++n) {
+        a.UpdateInput(.01f);
+        b.UpdateInput(.01f);
+        Sleep(10);
+    }
+    std::printf("Live transport: A %s, B %s\n",a.network.Udp()?"UDP":"TCP",b.network.Udp()?"UDP":"TCP");
     int occupied=1;
     for(const auto &bot:a.bots) if(bot.peerId && !bot.kicked) ++occupied;
-    std::printf("TLS: room #%d + #%d, total %d; map %s; TCP RTT %d ms\n",id,peer,occupied,ArenaName(a.arena.id),a.network.Ping());
+    std::printf("Room #%d + #%d, total %d; map %s; RTT %d ms\n",id,peer,occupied,ArenaName(a.arena.id),a.network.Ping());
     const auto start=a.player;
     a.inputFrame.keysDown['D']=true;
     a.UpdateInput(.01f);

@@ -82,28 +82,31 @@ void Portrait(Renderer& r, float x, float y, float d, const float color[4], bool
     const float body = d * 1.56f;
     const float feet[] = {color[0] * .85f, color[1] * .79f, color[2] * .56f, 1};
     Icon(r, "tee_body_outline", x, y, body, body);
+    // Draw both shoe silhouettes behind the fill so their outlines don't
+    // cut across the belly. Separate the two small shapes at HUD scale.
+    const float footY=y+d*.445f, shoe=d*.62f;
+    for(float dx : {-.295f,.295f})
+        Icon(r, "tee_feet_outline", x+dx*d, footY, shoe, shoe);
     Icon(r, "tee_body_fill", x, y, body, body, color);
     Icon(r, "tee_body_shadow", x, y, body, body);
     Icon(r, out ? "tee_eyes_pain" : "tee_eyes_normal",
          x + d * .135f, y - d * .06f, d, d * .5f);
-    for(const float dx : {-.18f, .15f})
-    {
-        const float footX = x + dx * d;
-        Icon(r, "tee_feet_outline", footX, y + d * .39f, d * .68f, d * .68f);
-        Icon(r, "tee_feet_fill", footX, y + d * .39f, d * .68f, d * .68f, feet);
-    }
+    for(float dx : {-.295f,.295f})
+        Icon(r, "tee_feet_fill", x+dx*d, footY, shoe, shoe, feet);
 }
 
 void ScoreBadge(Renderer& r, int kills, float s)
 {
-    constexpr float glass[] = {.075f, .15f, .23f, .36f};
+    constexpr float glass[] = {.045f, .09f, .15f, .6f};
+    constexpr float ivory[] = {1,.94f,.8f,1};
     const std::string score = std::to_string(kills);
-    const float w = 68 * s + r.MeasureText(score, 36 * s);
+    const float w = 118 * s + r.MeasureText(score, 32 * s);
     const float x = r.width - w - 17 * s;
     const float y = r.height - 63 * s;
     r.RoundRect(x, y, w, 46 * s, 14 * s, glass);
-    Portrait(r, x + 26 * s, y + 21 * s, 31 * s, sand);
-    r.Label(x + 52 * s, y + 5 * s, 36 * s, score, white, 1.65f * s);
+    Portrait(r, x + 26 * s, y + 20 * s, 31 * s, sand);
+    r.Label(x + 51 * s, y + 12 * s, 21 * s, "击杀", ivory, .8f*s);
+    r.Label(x + 103 * s, y + 7 * s, 32 * s, score, white, 1.25f * s);
 }
 
 void Standings(App& app, float s)
@@ -166,9 +169,10 @@ void App::DrawHUD()
         char pos[120],speed[80];
         std::snprintf(pos,sizeof(pos),"X %.1f    Y %.1f    Z %.1f",p.x,p.y,p.z);
         std::snprintf(speed,sizeof(speed),"%.1f u/s",Len(watching?bots[following].velocity:velocity));
+        const std::string channel=!network.Connected() ? "" : network.Udp() ? " UDP" : " TCP";
         const std::string stats=(fps>0?std::to_string(int(std::round(fps))):"--")+
-            " FPS     Ping "+ping;
-        const float w=std::max(244*s,r.MeasureText(pos,20*s)+28*s);
+            " FPS    Ping "+ping+channel;
+        const float w=std::max({244*s,r.MeasureText(pos,20*s)+28*s,r.MeasureText(stats,22*s)+28*s});
         const float x=width-w-14*s;
         r.RoundRect(x,12*s,w,89*s,12*s,bg);
         r.Label(x+13*s,17*s,22*s,stats,white,1.1f*s);

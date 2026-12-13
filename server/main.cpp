@@ -1,4 +1,5 @@
 #include "Controller.h"
+#include "DatagramRoom.h"
 #include <openssl/ssl.h>
 #include <openssl/sha.h>
 #include <arpa/inet.h>
@@ -30,6 +31,7 @@ bool Authenticate(std::string_view password)
 }
 
 tee::Controller room(Authenticate);
+tee::DatagramRoom realtime;
 std::mutex lock;
 std::atomic<int> sockets{};
 uint64_t frame{};
@@ -70,7 +72,7 @@ void Play(SSL *session,int fd,int id)
             std::scoped_lock guard(lock);
             removed=room.Kicked(id);
             if(!removed && frame!=last) {
-                packet=room.Frame(id);
+                packet=realtime.Snapshot(id,room,frame);
                 last=frame;
             }
         }
@@ -88,11 +90,18 @@ void Play(SSL *session,int fd,int id)
         if(!n || n>512) return;
         std::string input(n,0);
         if(!Receive(session,input.data(),int(n))) return;
+        std::string offer;
         {
             std::scoped_lock guard(lock);
-            room.Command(id,input);
+            if(input=="i udp1") offer=realtime.Offer(id);
+            else room.Command(id,input);
         }
         OPENSSL_cleanse(input.data(),input.size());
+        if(!offer.empty()) {
+            const bool ok=Send(session,offer);
+            OPENSSL_cleanse(offer.data(),offer.size());
+            if(!ok) return;
+        }
     }
 }
 
@@ -119,6 +128,7 @@ void Client(SSL_CTX *context,int fd)
         if(id) {
             std::scoped_lock guard(lock);
             room.Leave(id);
+            realtime.Leave(id);
             --users;
         }
         SSL_shutdown(session);
@@ -135,6 +145,7 @@ void SimulationLoop()
         {
             std::scoped_lock guard(lock);
             if(users) {
+                realtime.Read(room,frame);
                 room.Tick();
                 ++frame;
             }
@@ -170,7 +181,8 @@ int main(int argc,char **argv)
         std::perror("Tee3D listen");
         return 2;
     }
-    std::printf("%s TCP %d\n",Name,int(ntohs(addr.sin_port)));
+    const bool udp=realtime.Bind(addr);
+    std::printf("%s %s %d\n",Name,udp ? "TCP+UDP" : "TCP",int(ntohs(addr.sin_port)));
     std::fflush(stdout);
     std::thread(SimulationLoop).detach();
     for(;;) {

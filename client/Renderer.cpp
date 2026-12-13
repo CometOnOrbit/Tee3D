@@ -39,6 +39,9 @@ HRESULT Renderer::Init(HWND hwnd, int w, int h, bool software)
     };
     if(software || FAILED(create(D3D_DRIVER_TYPE_HARDWARE)))
         CHECK_HR(create(D3D_DRIVER_TYPE_WARP));
+    // Don't let the driver queue several old camera poses before present.
+    ComPtr<IDXGIDevice1> display;
+    if(SUCCEEDED(dev.As(&display))) display->SetMaximumFrameLatency(1);
 
     // Render the world into a multisampled offscreen target, but keep the
     // swap chain single-sample. A 1x fallback is valid on lower feature levels.

@@ -106,7 +106,15 @@ void App::Frame(float dt)
     if(dt>0) fps=fps>0 ? std::lerp(fps,1.f/dt,1-std::exp(-dt*4)) : 1.f/dt;
     inputFrame = input.ConsumeFrame();
     UpdateInput(std::clamp(dt, 0.0f, .1f));
-    DrawScene();
+    if(network.Connected()) {
+        auto &visible=network.motion.SampleFrame(std::clamp(dt,0.f,.1f));
+        // Only the render pass sees interpolated positions. Do not feed
+        // them back into collision detection, targeting or prediction.
+        bots.swap(visible);
+        if(spectator && following>=0) FollowCamera();
+        DrawScene();
+        bots.swap(visible);
+    } else DrawScene();
     r.Present();
 }
 

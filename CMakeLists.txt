@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(tee3d VERSION 0.2.0 LANGUAGES CXX)
+project(tee3d VERSION 0.2.1 LANGUAGES CXX)
 include(CTest)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,7 +31,7 @@ endif()
 if(UNIX)
     find_package(OpenSSL REQUIRED)
     find_package(Threads REQUIRED)
-    add_executable(tee3d-server server/main.cpp)
+    add_executable(tee3d-server server/main.cpp server/DatagramRoom.cpp shared/Datagram.cpp)
     target_link_libraries(tee3d-server PRIVATE tee_room OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
 endif()
 if(BUILD_TESTING)
@@ -49,7 +49,7 @@ endif()
 # Collect non-ASCII UI text without a script runtime or a bundled font.
 # Reconfigure on changes, but only rebuild the atlas code when text changes.
 set(UI_TEXT "")
-foreach(source Pause.cpp Vote.cpp Game.cpp HUD.cpp Emotes.cpp Console.cpp Network.h Network.cpp Chat.cpp Profile.cpp Nameplates.cpp Spectate.cpp)
+foreach(source Pause.cpp Vote.cpp Game.cpp HUD.cpp Emotes.cpp Console.cpp Network.h Network.cpp Chat.cpp Profile.cpp Nameplates.cpp Spectate.cpp Transport.cpp)
     set(path "${CMAKE_CURRENT_SOURCE_DIR}/client/${source}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
     file(READ "${path}" content)
@@ -86,6 +86,8 @@ add_library(tee_client STATIC
     client/Profile.cpp
     client/Nameplates.cpp
     client/Transport.cpp
+    client/RealtimeClient.cpp
+    shared/Datagram.cpp
     client/Admin.cpp
     client/Settings.cpp
     client/Chat.cpp

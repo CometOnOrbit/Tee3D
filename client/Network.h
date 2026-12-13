@@ -17,6 +17,7 @@ public:
     bool Connecting() const { return link && id==0; }
     int Id() const { return id; }
     int Ping() const { return pingMs; }
+    bool Udp() const { return udp; }
     uint32_t Ack() const { return lastAck; }
     std::string_view Status() const { return status; }
     void Connect();
@@ -25,6 +26,7 @@ public:
     void Controls(App &app,bool blocked,int emote=-1);
     void Poll(App &app);
     void Predict(App &app,float dt);
+    RemoteMotion motion;
 private:
     std::shared_ptr<Session> link;
     Prediction prediction;
@@ -32,6 +34,7 @@ private:
     float extrapolated{};
     int id{};
     int pingMs{-1};
+    bool udp{};
     std::string status;
 };
 
