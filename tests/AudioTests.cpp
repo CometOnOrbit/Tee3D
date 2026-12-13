@@ -117,11 +117,30 @@ void CheckEvents()
     s.ammo[Rifle]=0;
     s.inputFrame.mousePressed[0]=true;
     tick();
-    for(float pitch:{-.43f,.12f,-.1465f}) {
+    for(float pitch:{-.43f,-.1465f}) {
         s.InitWorld();
         s.pitch=pitch;
         s.inputFrame.mouseDown[1]=true;
-        tick(55);
+        int clips=0;
+        for(int frame=0;frame<48;++frame) {
+            tick();
+            for(const auto &sound:s.sounds) {
+                CHECK(s.hook.Attached());
+                CHECK(sound.cue==(pitch<-.3f ? Cue::HookPlate : Cue::HookPlayer));
+                ++clips;
+            }
+        }
+        CHECK(clips==1);
+    }
+    for(int releaseFrame:{3,90}) {
+        s.InitWorld();
+        s.pitch=.12f;
+        for(int frame=0;frame<90;++frame) {
+            s.inputFrame.mouseDown[1]=frame<releaseFrame;
+            tick();
+            CHECK(s.sounds.empty());
+        }
+        CHECK(!s.hook.Visible());
     }
     s.InitWorld();
     s.health=1;
@@ -131,6 +150,10 @@ void CheckEvents()
     }
     tick(1500);
     for(size_t n=0;n<heard.size();++n) {
+        if(Cue(n)==Cue::HookLaunch || Cue(n)==Cue::HookMiss) {
+            CHECK(!heard[n]);
+            continue;
+        }
         if(!heard[n]) std::fprintf(stderr,"Missing event: %s\n",audio::Name(Cue(n)));
         CHECK(heard[n]);
     }

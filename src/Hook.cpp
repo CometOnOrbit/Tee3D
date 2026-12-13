@@ -14,7 +14,6 @@ void Simulation::UpdateHook(float dt)
         hook.Release();
     } else if(hook.stage==Stage::Idle) {
         hook.stage = Stage::Flying;
-        Sound(Cue::HookLaunch,center,.36f);
         hook.point = center;
         hook.direction = WorldAim();
     }
@@ -45,7 +44,8 @@ void Simulation::UpdateHook(float dt)
             hook.anchor = hit.bot;
             hook.cable = Len(hook.point-center);
         } else if(hook.travel>=reach-.0001f) {
-            Sound(Cue::HookMiss,hook.point,.80f);
+            // Reaching maximum length in empty space is not a collision
+            // with a no-hook tile. Launch, flight and retraction are silent.
             hook.Release();
         }
         return;
