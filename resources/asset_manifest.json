@@ -1,0 +1,808 @@
+{
+  "schema": 1,
+  "coordinateOrigin": "top-left; packed rectangles exclude the 2 px transparent gutter",
+  "gameGrid": {
+    "columns": 32,
+    "rows": 16,
+    "cellWidth": 32,
+    "cellHeight": 32,
+    "sourceFile": "resources/game/game_06.png",
+    "sourceDefinition": "Teeworlds datasrc/content.py: set_game = SpriteSet(..., 32, 16)"
+  },
+  "sources": {
+    "tee": "D:/DDNet-19.0-win64/data/skins7/{body,hands,feet,eyes}/standard.png and skins7/default.json",
+    "classicTee": "D:/DDNet-19.0-win64/data/skins/default.png",
+    "game": "D:/DDNet-19.0-win64/data/assets/game/game_06.png",
+    "spriteDefinitions": "Teeworlds source datasrc/content.py (set_game 32x16 and named sprites)"
+  },
+  "atlases": {
+    "tee": {
+      "file": "tee.png",
+      "width": 512,
+      "height": 512,
+      "sprites": [
+        {
+          "name": "tee_body_fill",
+          "atlas": "tee",
+          "packed": {
+            "x": 134,
+            "y": 2,
+            "width": 128,
+            "height": 128
+          },
+          "source": {
+            "file": "body/standard.png",
+            "x": 128,
+            "y": 0,
+            "width": 128,
+            "height": 128
+          },
+          "tintable": true
+        },
+        {
+          "name": "tee_body_outline",
+          "atlas": "tee",
+          "packed": {
+            "x": 2,
+            "y": 2,
+            "width": 128,
+            "height": 128
+          },
+          "source": {
+            "file": "body/standard.png",
+            "x": 0,
+            "y": 0,
+            "width": 128,
+            "height": 128
+          },
+          "tintable": false
+        },
+        {
+          "name": "tee_body_shadow",
+          "atlas": "tee",
+          "packed": {
+            "x": 266,
+            "y": 2,
+            "width": 128,
+            "height": 128
+          },
+          "source": {
+            "file": "body/standard.png",
+            "x": 0,
+            "y": 128,
+            "width": 128,
+            "height": 128
+          },
+          "tintable": false
+        },
+        {
+          "name": "tee_body_upper_outline",
+          "atlas": "tee",
+          "packed": {
+            "x": 2,
+            "y": 134,
+            "width": 128,
+            "height": 128
+          },
+          "source": {
+            "file": "body/standard.png",
+            "x": 128,
+            "y": 128,
+            "width": 128,
+            "height": 128
+          },
+          "tintable": false
+        },
+        {
+          "name": "tee_classic_head_fill",
+          "atlas": "tee",
+          "packed": {
+            "x": 2,
+            "y": 266,
+            "width": 59,
+            "height": 60
+          },
+          "source": {
+            "file": "default-classic.png",
+            "x": 19,
+            "y": 19,
+            "width": 59,
+            "height": 60
+          },
+          "tintable": false
+        },
+        {
+          "name": "tee_classic_head_outline",
+          "atlas": "tee",
+          "packed": {
+            "x": 406,
+            "y": 134,
+            "width": 63,
+            "height": 64
+          },
+          "source": {
+            "file": "default-classic.png",
+            "x": 113,
+            "y": 17,
+            "width": 63,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "tee_eyes_angry",
+          "atlas": "tee",
+          "packed": {
+            "x": 133,
+            "y": 266,
+            "width": 64,
+            "height": 32
+          },
+          "source": {
+            "file": "eyes/standard.png",
+            "x": 64,
+            "y": 0,
+            "width": 64,
+            "height": 32
+          },
+          "tintable": false
+        },
+        {
+          "name": "tee_eyes_happy",
+          "atlas": "tee",
+          "packed": {
+            "x": 269,
+            "y": 266,
+            "width": 64,
+            "height": 32
+          },
+          "source": {
+            "file": "eyes/standard.png",
+            "x": 64,
+            "y": 32,
+            "width": 64,
+            "height": 32
+          },
+          "tintable": false
+        },
+        {
+          "name": "tee_eyes_normal",
+          "atlas": "tee",
+          "packed": {
+            "x": 65,
+            "y": 266,
+            "width": 64,
+            "height": 32
+          },
+          "source": {
+            "file": "eyes/standard.png",
+            "x": 0,
+            "y": 0,
+            "width": 64,
+            "height": 32
+          },
+          "tintable": false
+        },
+        {
+          "name": "tee_eyes_pain",
+          "atlas": "tee",
+          "packed": {
+            "x": 201,
+            "y": 266,
+            "width": 64,
+            "height": 32
+          },
+          "source": {
+            "file": "eyes/standard.png",
+            "x": 0,
+            "y": 32,
+            "width": 64,
+            "height": 32
+          },
+          "tintable": false
+        },
+        {
+          "name": "tee_eyes_surprise",
+          "atlas": "tee",
+          "packed": {
+            "x": 337,
+            "y": 266,
+            "width": 64,
+            "height": 32
+          },
+          "source": {
+            "file": "eyes/standard.png",
+            "x": 0,
+            "y": 64,
+            "width": 64,
+            "height": 32
+          },
+          "tintable": false
+        },
+        {
+          "name": "tee_feet_fill",
+          "atlas": "tee",
+          "packed": {
+            "x": 270,
+            "y": 134,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "feet/standard.png",
+            "x": 0,
+            "y": 0,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": true
+        },
+        {
+          "name": "tee_feet_outline",
+          "atlas": "tee",
+          "packed": {
+            "x": 338,
+            "y": 134,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "feet/standard.png",
+            "x": 64,
+            "y": 0,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "tee_hands_fill",
+          "atlas": "tee",
+          "packed": {
+            "x": 134,
+            "y": 134,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "hands/standard.png",
+            "x": 0,
+            "y": 0,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": true
+        },
+        {
+          "name": "tee_hands_outline",
+          "atlas": "tee",
+          "packed": {
+            "x": 202,
+            "y": 134,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "hands/standard.png",
+            "x": 64,
+            "y": 0,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        }
+      ]
+    },
+    "game": {
+      "file": "game.png",
+      "width": 512,
+      "height": 512,
+      "sprites": [
+        {
+          "name": "hook_chain",
+          "atlas": "game",
+          "packed": {
+            "x": 410,
+            "y": 374,
+            "width": 32,
+            "height": 32
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 64,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          },
+          "tintable": false
+        },
+        {
+          "name": "hook_head",
+          "atlas": "game",
+          "packed": {
+            "x": 342,
+            "y": 374,
+            "width": 64,
+            "height": 32
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 96,
+            "y": 0,
+            "width": 64,
+            "height": 32
+          },
+          "tintable": false
+        },
+        {
+          "name": "hud_armor_empty",
+          "atlas": "game",
+          "packed": {
+            "x": 138,
+            "y": 374,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 736,
+            "y": 64,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "hud_armor_full",
+          "atlas": "game",
+          "packed": {
+            "x": 70,
+            "y": 374,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 672,
+            "y": 64,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "hud_health_empty",
+          "atlas": "game",
+          "packed": {
+            "x": 2,
+            "y": 374,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 736,
+            "y": 0,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "hud_health_full",
+          "atlas": "game",
+          "packed": {
+            "x": 410,
+            "y": 306,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 672,
+            "y": 0,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "pickup_armor",
+          "atlas": "game",
+          "packed": {
+            "x": 274,
+            "y": 374,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 384,
+            "y": 64,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "pickup_health",
+          "atlas": "game",
+          "packed": {
+            "x": 206,
+            "y": 374,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 320,
+            "y": 64,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_grenade_body",
+          "atlas": "game",
+          "packed": {
+            "x": 262,
+            "y": 102,
+            "width": 224,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 64,
+            "y": 256,
+            "width": 224,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_grenade_cursor",
+          "atlas": "game",
+          "packed": {
+            "x": 138,
+            "y": 306,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 0,
+            "y": 256,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_grenade_projectile",
+          "atlas": "game",
+          "packed": {
+            "x": 206,
+            "y": 306,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 320,
+            "y": 256,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_gun_body",
+          "atlas": "game",
+          "packed": {
+            "x": 2,
+            "y": 170,
+            "width": 128,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 64,
+            "y": 128,
+            "width": 128,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_gun_cursor",
+          "atlas": "game",
+          "packed": {
+            "x": 370,
+            "y": 238,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 0,
+            "y": 128,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_gun_muzzle_1",
+          "atlas": "game",
+          "packed": {
+            "x": 134,
+            "y": 170,
+            "width": 96,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 256,
+            "y": 128,
+            "width": 96,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_gun_muzzle_2",
+          "atlas": "game",
+          "packed": {
+            "x": 234,
+            "y": 170,
+            "width": 96,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 384,
+            "y": 128,
+            "width": 96,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_gun_muzzle_3",
+          "atlas": "game",
+          "packed": {
+            "x": 334,
+            "y": 170,
+            "width": 96,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 512,
+            "y": 128,
+            "width": 96,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_gun_projectile",
+          "atlas": "game",
+          "packed": {
+            "x": 438,
+            "y": 238,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 192,
+            "y": 128,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_hammer_body",
+          "atlas": "game",
+          "packed": {
+            "x": 230,
+            "y": 2,
+            "width": 128,
+            "height": 96
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 64,
+            "y": 32,
+            "width": 128,
+            "height": 96
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_hammer_cursor",
+          "atlas": "game",
+          "packed": {
+            "x": 302,
+            "y": 238,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 0,
+            "y": 0,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_laser_body",
+          "atlas": "game",
+          "packed": {
+            "x": 2,
+            "y": 2,
+            "width": 224,
+            "height": 96
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 64,
+            "y": 384,
+            "width": 224,
+            "height": 96
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_laser_cursor",
+          "atlas": "game",
+          "packed": {
+            "x": 274,
+            "y": 306,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 0,
+            "y": 384,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_laser_projectile",
+          "atlas": "game",
+          "packed": {
+            "x": 342,
+            "y": 306,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 320,
+            "y": 384,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_shotgun_body",
+          "atlas": "game",
+          "packed": {
+            "x": 2,
+            "y": 102,
+            "width": 256,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 64,
+            "y": 192,
+            "width": 256,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_shotgun_cursor",
+          "atlas": "game",
+          "packed": {
+            "x": 2,
+            "y": 306,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 0,
+            "y": 192,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_shotgun_muzzle_1",
+          "atlas": "game",
+          "packed": {
+            "x": 2,
+            "y": 238,
+            "width": 96,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 384,
+            "y": 192,
+            "width": 96,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_shotgun_muzzle_2",
+          "atlas": "game",
+          "packed": {
+            "x": 102,
+            "y": 238,
+            "width": 96,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 512,
+            "y": 192,
+            "width": 96,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_shotgun_muzzle_3",
+          "atlas": "game",
+          "packed": {
+            "x": 202,
+            "y": 238,
+            "width": 96,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 640,
+            "y": 192,
+            "width": 96,
+            "height": 64
+          },
+          "tintable": false
+        },
+        {
+          "name": "weapon_shotgun_projectile",
+          "atlas": "game",
+          "packed": {
+            "x": 70,
+            "y": 306,
+            "width": 64,
+            "height": 64
+          },
+          "source": {
+            "file": "game_06.png",
+            "x": 320,
+            "y": 192,
+            "width": 64,
+            "height": 64
+          },
+          "tintable": false
+        }
+      ]
+    }
+  }
+}

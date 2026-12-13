@@ -1,0 +1,20 @@
+# Generated native build trees and local IDE state
+/build*/
+/out/
+/dist/
+/cmake-build-*/
+/.vs/
+*.user
+*.suo
+*.aps
+*.pdb
+*.ilk
+*.obj
+*.log
+CMakeUserPresets.json
+# Local tool dependencies / render captures
+/node_modules/
+__pycache__/
+*.pyc
+/captures/
+/gallery/
