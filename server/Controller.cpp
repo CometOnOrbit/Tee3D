@@ -116,6 +116,26 @@ void Controller::AnnounceJoin(int id)
     Announce(Label(id)+" 加入了游戏");
 }
 
+void Controller::SetSpectator(int id,bool observe,bool forced)
+{
+    if(Kicked(id)) return;
+    auto &p=players[id];
+    if(forced) p.nextObserve=now+10*Second;
+    if(room.seats[id].game.spectator==observe) return;
+    if(!forced) {
+        if(now<p.nextObserve) {
+            const auto left=(p.nextObserve-now+Second-1)/Second;
+            if(p.social) p.Notify("system 请在 "+std::to_string(left)+" 秒后再切换队伍");
+            else p.Notify("Please wait before switching.");
+            return;
+        }
+        p.nextObserve=now+Second/2;
+    }
+    room.Observe(id,observe);
+    Announce(Label(id)+(forced ? " 被投票移至旁观队伍" :
+                       observe ? " 加入了旁观队伍" : " 重新加入了游戏"));
+}
+
 void Controller::SetMute(int id,int seconds)
 {
     auto &target=players[id];
@@ -127,7 +147,7 @@ void Controller::SetMute(int id,int seconds)
 
 void Controller::Load(ArenaId map,bool reset)
 {
-    ballot.reset();
+    Resolve(VoteOutcome::Cancelled);
     room.Load(map,reset);
 }
 
@@ -172,7 +192,7 @@ void Controller::Remove(int id,bool expelled)
         Announce(Label(id)+(expelled ? " 被踢出了房间" : " 退出了游戏"));
     for(auto &p:players) p.nextRoster=0;
     room.Leave(id);
-    if(ballot && (ballot->votes[id]!=2 || ballot->target==-id)) Resolve(false);
+    if(ballot && (ballot->votes[id]!=2 || ballot->target==-id)) Resolve(VoteOutcome::Cancelled);
 }
 
 void Controller::Leave(int id)
@@ -188,12 +208,12 @@ void Controller::Apply(Proposal type,int target)
         Load(ArenaId(target),false);
     } else if(target>=0) {
         room.BotAction(target,type==Proposal::Kick);
-        if(type==Proposal::Kick) Announce("机器人 "+std::to_string(target+1)+" 被踢出了房间");
+        Announce("机器人 "+std::to_string(target+1)+
+                 (type==Proposal::Kick ? " 被踢出了房间" : " 被投票移至旁观队伍"));
     } else if(type==Proposal::Kick) {
         Remove(-target,true);
     } else {
-        players[-target].nextObserve=now+10*Second;
-        room.Observe(-target,true);
+        SetSpectator(-target,true,true);
     }
 }
 
@@ -201,7 +221,8 @@ void Controller::Propose(int id,int kind,int target)
 {
     Player &p=players[id];
     if(ballot || now<p.nextVote) {
-        p.Notify("Vote already running or cooling down.");
+        if(p.social) p.Notify(ballot ? "system 已有投票正在进行" : "system 发起投票过于频繁，请稍后再试");
+        else p.Notify("Vote already running or cooling down.");
         return;
     }
     if(kind<0 || kind>int(Proposal::Spectate)) return;
@@ -227,6 +248,10 @@ void Controller::Propose(int id,int kind,int target)
         ++b.total;
     }
     p.nextVote=now+3*Second;
+    // Keep the original subject even if a player renames or disconnects.
+    b.subject=VoteSubject(type,type==Proposal::Map ? std::string(ArenaName(ArenaId(target))) :
+                          target<0 ? Label(-target) : "机器人 "+std::to_string(target+1));
+    Announce(Label(id)+" 发起投票 · "+b.subject);
 }
 
 void Controller::Vote(int id,int choice)
@@ -236,16 +261,21 @@ void Controller::Vote(int id,int choice)
     b.votes[id]=choice;
     if(choice==1) ++b.yes;
     else ++b.no;
-    if(b.yes*2>b.total || b.no*2>=b.total) Resolve(b.yes*2>b.total);
+    if(b.yes*2>b.total) Resolve(VoteOutcome::Passed);
+    else if(b.no*2>=b.total) Resolve(VoteOutcome::Rejected);
+    else if(players[id].social) players[id].Notify(choice==1 ? "system 你投了赞成票" : "system 你投了反对票");
 }
 
-void Controller::Resolve(bool passed)
+void Controller::Resolve(VoteOutcome result)
 {
     if(!ballot) return;
     const Ballot b=*ballot;
     ballot.reset();
+    const bool passed=VotePassed(result);
+    Announce(VoteSummary(result,b.subject,b.yes,b.no));
     if(passed) Apply(b.type,b.target);
-    Broadcast(passed ? "Vote passed." : "Vote rejected.");
+    for(auto &p:players) if(p.occupied && !p.kicked && !p.social)
+        p.Notify(passed ? "Vote passed." : "Vote rejected.");
 }
 
 void Controller::Command(int id,std::string_view line)
@@ -295,9 +325,7 @@ void Controller::Command(int id,std::string_view line)
         }
         Broadcast("chat "+std::to_string(id)+" "+std::string(arg));
     } else if(cmd=="observe" && n==1 && (arg=="0" || arg=="1")) {
-        if(now<p.nextObserve) { p.Notify("Please wait before switching."); return; }
-        p.nextObserve=now+Second/2;
-        room.Observe(id,arg=="1");
+        SetSpectator(id,arg=="1");
     } else if(cmd=="propose" && n==2) {
         int kind,target;
         if(words.Read(1,kind) && words.Read(2,target)) Propose(id,kind,target);
@@ -352,13 +380,13 @@ void Controller::Command(int id,std::string_view line)
         int who;
         if(words.Read(1,who) && who!=id &&
            (!Kicked(who) || (who>=BotId && who<BotId+BotCount))) {
-            ballot.reset();
+            Resolve(VoteOutcome::Cancelled);
             Apply(Proposal::Kick,who<=Room::MaxUsers ? -who : who-BotId);
             p.Notify("Player removed.");
         } else p.Notify("Invalid player ID.");
     } else if(cmd=="force_vote" && n==1 && (arg=="yes" || arg=="no")) {
         if(!ballot) p.Notify("No active vote.");
-        Resolve(arg=="yes");
+        Resolve(arg=="yes" ? VoteOutcome::ForcedYes : VoteOutcome::ForcedNo);
     } else if(cmd=="map" && n==1 && (arg=="dm1" || arg=="baseplate")) {
         Load(arg=="dm1" ? ArenaId::DM1 : ArenaId::Baseplate,false);
         Broadcast("Map changed.");
@@ -368,7 +396,7 @@ void Controller::Command(int id,std::string_view line)
 void Controller::Tick()
 {
     ++now;
-    if(ballot && now>=ballot->deadline) Resolve(false);
+    if(ballot && now>=ballot->deadline) Resolve(VoteOutcome::Timeout);
     for(int id=1;id<=Room::MaxUsers;++id) {
         if(Kicked(id)) continue;
         const auto &p=players[id];

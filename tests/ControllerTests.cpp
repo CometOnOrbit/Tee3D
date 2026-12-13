@@ -235,9 +235,87 @@ void Social()
     c.Command(1,"force_vote yes");
     CHECK(c.SendKickReason(2));
     c.Leave(2);
+    CHECK(Read(c,1).notice=="system 「A」 #1 发起投票 · 踢出玩家：「C」 #2");
+    CHECK(Read(c,1).notice.starts_with("system 管理员强制通过投票"));
     CHECK(Read(c,1).notice=="system 「C」 #2 被踢出了房间");
-    CHECK(Read(c,1).notice=="Vote passed.");
     CHECK(Read(c,1).notice=="names 1:41");
+}
+
+void SpectatorChat()
+{
+    Controller c(Verify);
+    CHECK(c.Join()==1 && c.Join()==2);
+    c.Command(1,"i social1");
+    c.Command(2,"i social1");
+    c.Command(1,"name "+playertext::Encode("小明"));
+    c.Command(2,"name 42");
+    for(int id:{1,2}) {
+        CHECK(Read(c,id).notice.ends_with("加入了游戏"));
+        CHECK(Read(c,id).notice.ends_with("加入了游戏"));
+        CHECK(Read(c,id).notice.starts_with("names "));
+    }
+    c.Command(1,"observe 1");
+    c.Command(1,"observe 1");
+    for(int id:{1,2}) {
+        const auto frame=Read(c,id);
+        CHECK(frame.notice=="system 「小明」 #1 加入了旁观队伍");
+        CHECK(id==1 ? frame.game.spectator : frame.game.bots.at(4).spectator);
+        CHECK(Read(c,id).notice.empty());
+    }
+    c.Command(1,"observe 0");
+    CHECK(Read(c,1).notice.starts_with("system 请在 "));
+    CHECK(Read(c,2).notice.empty());
+    Advance(c,25);
+    c.Command(1,"observe 0");
+    for(int id:{1,2}) CHECK(Read(c,id).notice=="system 「小明」 #1 重新加入了游戏");
+    c.Command(2,"propose 2 -1");
+    for(int id:{1,2}) CHECK(Read(c,id).notice=="system 「B」 #2 发起投票 · 移至旁观：「小明」 #1");
+    c.Command(1,"vote 1");
+    CHECK(Read(c,1).notice=="system 你投了赞成票");
+    c.Command(2,"vote 1");
+    for(int id:{1,2}) {
+        CHECK(Read(c,id).notice=="system 投票通过 · 移至旁观：「小明」 #1（2 赞成，0 反对）");
+        CHECK(Read(c,id).notice=="system 「小明」 #1 被投票移至旁观队伍");
+    }
+    c.Command(2,"rcon_auth unit-test");
+    c.Command(2,"map baseplate");
+    CHECK(Read(c,1).notice=="Map changed.");
+    CHECK(Read(c,1).notice.empty() && Read(c,1).game.spectator);
+}
+
+void VoteChat()
+{
+    Controller c(Verify);
+    CHECK(c.Join()==1 && c.Join()==2);
+    c.Command(1,"name 41");
+    c.Command(2,"name 42");
+    for(int id:{1,2}) {
+        c.Command(id,"i social1");
+        CHECK(Read(c,id).notice.starts_with("names "));
+    }
+    c.Command(1,"propose 0 0");
+    c.Command(2,"vote -1");
+    for(int id:{1,2}) {
+        CHECK(Read(c,id).notice=="system 「A」 #1 发起投票 · 更换地图：Baseplate");
+        CHECK(Read(c,id).notice=="system 投票未通过 · 更换地图：Baseplate（0 赞成，1 反对）");
+    }
+    c.Command(2,"propose 1 0");
+    Advance(c,750);
+    for(int id:{1,2}) {
+        CHECK(Read(c,id).notice.ends_with("踢出玩家：机器人 1"));
+        CHECK(Read(c,id).notice.starts_with("system 投票超时"));
+        CHECK(Read(c,id).notice.starts_with("names "));
+    }
+    c.Command(1,"rcon_auth unit-test");
+    c.Command(1,"propose 0 0");
+    c.Command(1,"force_vote no");
+    CHECK(Read(c,2).notice.starts_with("system 「A」 #1 发起投票"));
+    CHECK(Read(c,2).notice.starts_with("system 管理员强制否决投票"));
+    c.Command(2,"propose 1 -1");
+    c.Leave(1);
+    CHECK(Read(c,2).notice.ends_with("踢出玩家：「A」 #1"));
+    CHECK(Read(c,2).notice.ends_with("退出了游戏"));
+    CHECK(Read(c,2).notice.starts_with("system 投票已取消"));
 }
 
 void RemoteJumps()
@@ -404,6 +482,8 @@ int main()
     Ballots();
     ChatBroadcast();
     Social();
+    SpectatorChat();
+    VoteChat();
     RemoteJumps();
     RoomTuning();
     PredictionAck();

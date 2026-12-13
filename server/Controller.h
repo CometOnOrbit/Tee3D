@@ -37,6 +37,7 @@ private:
     };
     struct Ballot {
         Proposal type{};
+        std::string subject;
         int target{};
         TickNumber deadline{};
         // 2 = joined after the ballot started; 0 = undecided; +/-1 = cast.
@@ -54,11 +55,12 @@ private:
     std::string Label(int id) const;
     void Announce(const std::string &text);
     void AnnounceJoin(int id);
+    void SetSpectator(int id,bool observe,bool forced=false);
     void SetMute(int id,int seconds);
     void Remove(int id,bool expelled=false);
     void Propose(int id,int kind,int target);
     void Vote(int id,int choice);
-    void Resolve(bool passed);
+    void Resolve(VoteOutcome result);
     void Apply(Proposal type,int target);
 };
 } // namespace tee

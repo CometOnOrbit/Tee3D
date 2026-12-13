@@ -47,8 +47,10 @@ struct App : Simulation {
     void AdminCommand(std::string_view command,std::string_view arg);
     void StartVote(Proposal type,int target);
     void CastVote(bool yes);
+    void ResolveLocalVote(VoteOutcome result);
+    void MoveBotOut(int target,bool kick);
     void DrawVote();
-    void SetSpectator(bool value);
+    void SetSpectator(bool value,bool announce=true);
     void ChangeMap(ArenaId id);
     float volume{1.f}, fps{};
     bool showFps{true};

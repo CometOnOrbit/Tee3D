@@ -60,7 +60,10 @@ void App::AdminCommand(std::string_view command,std::string_view arg)
         console.Notice(feedback,!ok);
     } else if(command=="force_vote") {
         if(!vote.active) console.Notice("No active vote.",true);
-        else { CastVote(arg=="yes"); console.Notice("Vote resolved."); }
+        else {
+            ResolveLocalVote(arg=="yes" ? VoteOutcome::ForcedYes : VoteOutcome::ForcedNo);
+            console.Notice("Vote resolved.");
+        }
     } else if(command=="map" || command=="reset") {
         const bool reset=command=="reset";
         if(reset) bots.clear();
@@ -73,8 +76,8 @@ void App::AdminCommand(std::string_view command,std::string_view arg)
             console.Notice("Use status to see valid IDs.",true);
             return;
         }
-        vote={true,Proposal::Kick,target-101,15.f};
-        CastVote(true);
+        ResolveLocalVote(VoteOutcome::Cancelled);
+        MoveBotOut(target-101,true);
         console.Notice("Player removed.");
     } else if(command=="respawn") {
         hook={};

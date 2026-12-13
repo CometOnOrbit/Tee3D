@@ -111,6 +111,53 @@ int main(int argc,char**argv)
     const int id=a.network.Id(),peer=b.network.Id();
     if(!spin([&]{return a.network.Ack() && b.network.Ack() &&
         a.PeerName(peer)==b.profile.name && b.PeerName(id)==a.profile.name;})) return 18;
+    if(argc==2 && std::string_view(argv[1])=="--spectator-check") {
+        // Same 1920x1080 Esc menu hit boxes as PauseTests. No privileged
+        // commands and no changes to the map or other players.
+        a.r.width=1920;
+        a.r.height=1080;
+        auto click=[&](int x) {
+            a.SetPaused(true);
+            a.inputFrame={};
+            a.inputFrame.mousePressed[0]=true;
+            a.inputFrame.cursorX=x;
+            a.inputFrame.cursorY=169;
+            a.UpdateInput(.01f);
+            a.inputFrame={};
+        };
+        const auto label="「测试 A」 #"+std::to_string(id);
+        click(501);
+        if(!spin([&]{
+            return !a.paused && a.spectator && b.bots.at(3+id).spectator &&
+                   a.chat.LastSystem()==label+" 加入了旁观队伍" && b.chat.LastSystem()==a.chat.LastSystem();
+        })) return 44;
+        const auto start=a.time;
+        if(!spin([&]{return a.time>start+.6f;})) return 45;
+        click(682);
+        if(!spin([&]{
+            return !a.paused && !a.spectator && !b.bots.at(3+id).spectator &&
+                   a.chat.LastSystem()==label+" 重新加入了游戏" && b.chat.LastSystem()==a.chat.LastSystem();
+        })) return 46;
+        // Only propose in an otherwise empty room and reject the change.
+        bool privateRoom=true;
+        for(const auto &bot:a.bots)
+            if(bot.peerId && bot.peerId!=peer && !bot.kicked) privateRoom=false;
+        if(privateRoom) {
+            const auto initial=a.arena.id;
+            a.StartVote(Proposal::Map,initial==ArenaId::DM1 ? 0 : 1);
+            if(!spin([&]{return a.vote.active && b.vote.active &&
+                a.chat.LastSystem().starts_with(label+" 发起投票") && b.chat.LastSystem()==a.chat.LastSystem();})) return 47;
+            b.CastVote(false);
+            if(!spin([&]{return !a.vote.active && !b.vote.active && a.arena.id==initial &&
+                b.chat.LastSystem().starts_with("投票未通过") && b.chat.LastSystem()==a.chat.LastSystem();})) return 48;
+            std::puts("Both clients received vote start and result. Map unchanged.");
+        }
+        a.DisconnectRoom();
+        b.DisconnectRoom();
+        Sleep(160);
+        std::puts("Two-client Esc menu spectator and rejoin announcements passed.");
+        return 0;
+    }
     if(a.Owns(Grenade) || b.Owns(Rifle)) return 19;
     std::puts("Names, prediction acknowledgements and spawn inventory passed.");
     for(int n=0;n<150 && (!a.network.Udp() || !b.network.Udp());++n) {

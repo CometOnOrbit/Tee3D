@@ -263,6 +263,9 @@ int main()
         App view;
         view.InitWorld(map);
         view.SetSpectator(true);
+        view.chat.System("测试换图");
+        view.ChangeMap(map);
+        CHECK(view.spectator && view.chat.LastSystem()=="测试换图");
         view.spectatorEye={0,1,0};
         view.inputFrame.keysDown[VK_CONTROL]=true;
         for(int i=0;i<4;++i) view.UpdateInput(.1f);
@@ -350,11 +353,13 @@ int main()
     a.SetPaused(false);
     for(int i=0;i<160;++i) a.UpdateInput(.1f);
     CHECK(!a.vote.active && !a.bots[2].kicked && !a.bots[1].alive);
+    CHECK(a.chat.LastSystem().starts_with("投票超时 · 踢出玩家：机器人 3"));
     a.StartVote(Proposal::Kick,0);
     a.CastVote(true);
     CHECK(a.chat.LastSystem()=="机器人 1 已被踢出");
     a.StartVote(Proposal::Map,0);
     a.CastVote(true);
+    CHECK(a.chat.LastSystem().starts_with("投票通过 · 更换地图：Baseplate"));
     CHECK(a.arena.id==ArenaId::Baseplate && a.bots[0].kicked && a.bots[1].spectator);
     CHECK(!a.bots[0].alive && !a.bots[1].alive && a.bots[2].alive && a.kills==0);
 }

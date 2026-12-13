@@ -151,9 +151,11 @@ void MenuActions()
     click(502,71);
     click(501,169);
     CHECK(!app.paused && app.spectator);
+    CHECK(app.chat.LastSystem()=="你加入了旁观队伍");
     app.SetPaused(true);
     click(682,169);
     CHECK(!app.paused && !app.spectator);
+    CHECK(app.chat.LastSystem()=="你重新加入了游戏");
 
     app.SetPaused(true);
     click(1050,71);
@@ -165,7 +167,9 @@ void MenuActions()
     click(1380,296);
     CHECK(!app.paused && app.vote.active && app.vote.type==tee::Proposal::Map);
     CHECK(app.vote.target==int(tee::ArenaId::DM1));
+    CHECK(app.chat.LastSystem()=="你发起投票 · 更换地图：DM1");
     app.CastVote(false);
+    CHECK(app.chat.LastSystem()=="投票未通过 · 更换地图：DM1（0 赞成，1 反对）");
     CHECK(!app.vote.active && app.arena.id==tee::ArenaId::Baseplate);
 
     app.SetPaused(true);

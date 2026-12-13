@@ -25,9 +25,9 @@ constexpr ArenaId maps[] = {ArenaId::Baseplate, ArenaId::DM1};
 
 std::string VoteTitle(Proposal type, int target, const App &app)
 {
-    if(type==Proposal::Map) return std::string("更换地图：") + ArenaName(ArenaId(target));
+    if(type==Proposal::Map) return VoteSubject(type,ArenaName(ArenaId(target)));
     const std::string name=target<0 && target==-app.network.Id() ? "你" : app.TargetName(target);
-    return (type==Proposal::Kick ? "踢出玩家：" : "移至旁观：") + name;
+    return VoteSubject(type,name);
 }
 
 std::string Tally(const Vote &vote)

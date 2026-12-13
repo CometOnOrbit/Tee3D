@@ -1,11 +1,20 @@
 #include "Game.h"
 
 namespace tee {
+namespace {
+std::string LocalSubject(const App &app)
+{
+    const auto &v=app.vote;
+    return VoteSubject(v.type,v.type==Proposal::Map ? std::string(ArenaName(ArenaId(v.target))) :
+                       app.TargetName(v.target));
+}
+}
 
-void App::SetSpectator(bool value)
+void App::SetSpectator(bool value,bool announce)
 {
     if(spectator==value) return;
     if(network.Connected()) {
+        // Only the room can confirm a transition, including vote cooldowns.
         network.Command(value ? "observe 1" : "observe 0");
         return;
     }
@@ -22,10 +31,12 @@ void App::SetSpectator(bool value)
         pitch=-.12f;
     }
     UpdateCamera();
+    if(announce) chat.System(value ? "你加入了旁观队伍" : "你重新加入了游戏");
 }
 
 void App::ChangeMap(ArenaId id)
 {
+    if(vote.active) ResolveLocalVote(VoteOutcome::Cancelled);
     // Map changes reset world state, but do not let a kicked player rejoin
     // or turn observers back into active players.
     const bool watching=spectator;
@@ -46,7 +57,7 @@ void App::ChangeMap(ArenaId id)
     vote={};
     emotes={};
     menu={};
-    SetSpectator(watching);
+    SetSpectator(watching,false); // Restoring a map isn't a change of team.
     UpdateCamera();
 }
 
@@ -63,7 +74,10 @@ void App::StartVote(Proposal type,int target)
     if(network.Connected()) {
         if(type!=Proposal::Map && bots[target].peerId) target=-bots[target].peerId;
         network.Command("propose "+std::to_string(int(type))+" "+std::to_string(target));
-    } else vote={true,type,target,15.f};
+    } else {
+        vote={true,type,target,15.f};
+        chat.System("你发起投票 · "+LocalSubject(*this));
+    }
 }
 
 void App::CastVote(bool yes)
@@ -75,26 +89,37 @@ void App::CastVote(bool yes)
     }
     // Local demo: the only human is the single eligible voter, so either
     // answer is decisive. Bots never generate votes on the player's behalf.
+    ResolveLocalVote(yes ? VoteOutcome::Passed : VoteOutcome::Rejected);
+}
+
+void App::ResolveLocalVote(VoteOutcome result)
+{
+    if(!vote.active || network.Connected()) return;
     const auto type=vote.type;
     const auto target=vote.target;
+    chat.System(VoteSummary(result,LocalSubject(*this),result==VoteOutcome::Passed,result==VoteOutcome::Rejected));
     vote={};
     menu.ClearSelection();
-    if(!yes) {
-        SetMessage("投票未通过");
+    if(!VotePassed(result)) {
+        if(result!=VoteOutcome::Cancelled) SetMessage(result==VoteOutcome::Timeout ? "投票超时" : "投票未通过");
     } else if(type==Proposal::Map) {
         ChangeMap(ArenaId(target));
         SetMessage(std::string("已切换到 ")+ArenaName(arena.id));
-    } else if(target>=0 && target<int(bots.size())) {
-        Bot &b=bots[target];
-        b.kicked=type==Proposal::Kick;
-        b.spectator=!b.kicked;
-        b.alive=false;
-        b.respawn=0;
-        b.velocity={};
-        if(hook.anchor==target) hook.Release();
-        SetMessage("机器人 "+std::to_string(target+1)+(b.kicked ? " 已被踢出" : " 已移至旁观"));
-        chat.System(message);
-    }
+    } else MoveBotOut(target,type==Proposal::Kick);
+}
+
+void App::MoveBotOut(int target,bool kick)
+{
+    if(network.Connected() || target<0 || target>=int(bots.size()) || bots[target].kicked) return;
+    Bot &b=bots[target];
+    b.kicked=kick;
+    b.spectator=!kick;
+    b.alive=false;
+    b.respawn=0;
+    b.velocity={};
+    if(hook.anchor==target) hook.Release();
+    SetMessage("机器人 "+std::to_string(target+1)+(kick ? " 已被踢出" : " 已移至旁观"));
+    chat.System(message);
 }
 
 } // namespace tee

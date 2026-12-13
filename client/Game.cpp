@@ -86,10 +86,8 @@ void App::UpdateInput(float dt)
         audio.SetMuted(muted);
         SetMessage(muted ? "SOUND OFF" : "SOUND ON");
     }
-    if(!network.Connected() && vote.active && (vote.remaining-=dt)<=.0001f) {
-        vote={};
-        SetMessage("投票超时");
-    }
+    if(!network.Connected() && vote.active && (vote.remaining-=dt)<=.0001f)
+        ResolveLocalVote(VoteOutcome::Timeout);
     const bool selecting=emotes.open;
     if(spectator) WatchInput();
     if(spectator || respawn>0) emotes={};
