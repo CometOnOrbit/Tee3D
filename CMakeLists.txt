@@ -28,6 +28,9 @@ if(BUILD_TESTING)
     add_executable(impact_tests tests/ImpactTests.cpp)
     target_link_libraries(impact_tests PRIVATE tee_simulation)
     add_test(NAME impacts COMMAND impact_tests)
+    add_executable(motion_tests tests/MotionTests.cpp)
+    target_link_libraries(motion_tests PRIVATE tee_simulation)
+    add_test(NAME motion COMMAND motion_tests)
 endif()
 
 add_library(tee_renderer STATIC

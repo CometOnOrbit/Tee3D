@@ -55,17 +55,54 @@ HammerPose Sample(const Key (&track)[N], float age, float scale)
     return {curve(&Key::grip),curve(&Key::axis),curve(&Key::across),scale};
 }
 
+float Ease(float time)
+{
+    const float t=std::clamp(time,0.f,1.f);
+    return t*t*(3-2*t);
+}
+
+HammerPose Path(float age, float aim, bool firstPerson)
+{
+    HammerPose pose = firstPerson ? Sample(viewSwing,age,.235f) : Sample(swing,age,1.f);
+    if(!firstPerson) {
+        // A smooth peak keeps the velocity continuous at contact.
+        const float weight=Ease(1-std::abs(age-StrikeTime)/.065f);
+        pose.axis.y+=std::clamp(aim,-.17f,.64f)*weight*.62f;
+    }
+    pose.axis=Normalize(pose.axis);
+    if(!firstPerson) {
+        // Reach out during the sweep so the rotating grip clears the body.
+        const float reach=Ease((age-.087f)/.038f)*Ease((.232f-age)/.041f);
+        pose.palm+=Normalize(pose.Head())*(.20f*reach);
+    }
+    return pose;
+}
+
 } // namespace
 
 HammerPose SampleHammer(float age, float aim, bool firstPerson)
 {
-    HammerPose pose = firstPerson ? Sample(viewSwing,age,.235f) : Sample(swing,age,1.f);
-    if(!firstPerson) {
-        const float weight=std::max(0.f,1-std::abs(age-StrikeTime)/.065f);
-        pose.axis.y+=std::clamp(aim,-.17f,.64f)*weight*.62f;
-    }
-    pose.axis=Normalize(pose.axis);
+    HammerPose pose=Path(age,aim,firstPerson);
     pose.across=Normalize(pose.across-pose.axis*Dot(pose.axis,pose.across));
+    // The ends of the cylinder are interchangeable. Choose the same end
+    // throughout the swing, including the turn out of the wind-up.
+    if(!firstPerson) pose.across=-pose.across;
+    const float follow=firstPerson
+        ? Ease((age-.061f)/.034f)*Ease((.187f-age)/.033f)
+        : Ease((age-.025f)/.035f)*Ease((.283f-age)/.056f);
+    if(follow<=0) return pose;
+
+    // Use animation time rather than the previous rendered frame. Keep the
+    // original head path, point its round face down the tangent, then solve
+    // back to the wrist. Projecting the tangent onto the old handle instead
+    // would still make the motion glance sideways at the middle of the arc.
+    constexpr float h=.002f;
+    const V3 head=pose.Head();
+    const V3 tangent=Normalize(Path(age+h,aim,firstPerson).Head()-
+                               Path(age-h,aim,firstPerson).Head());
+    pose.across=Normalize(Lerp(pose.across,tangent,follow));
+    pose.axis=Normalize(pose.axis-pose.across*Dot(pose.axis,pose.across));
+    pose.palm=head-pose.axis*(HammerPose::GripToHead*pose.size);
     return pose;
 }
 
