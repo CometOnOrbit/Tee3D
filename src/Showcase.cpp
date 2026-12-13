@@ -1,8 +1,9 @@
 #include "Game.h"
 #include "Showcase.h"
+#include "Audio.h"
 
 #include <cstdio>
-#include <ostream>
+#include <fstream>
 
 namespace tee {
 namespace {
@@ -11,10 +12,53 @@ namespace {
 // or played at 30 fps for 1/4 speed. Nothing is captured from the desktop.
 constexpr float Tick=1.f/120;
 
+// Only the event timestamps are stretched. The individual recordings still
+// play at their original pitch, even if rendering takes longer than real time.
+struct Soundtrack {
+    static constexpr size_t Rate=48000, Fps=30;
+    std::vector<float> stereo;
+
+    explicit Soundtrack(int frames) : stereo(size_t(frames)*Rate/Fps*2) {}
+
+    void Add(int frame, const audio::Sample &sample, SoundMix mix)
+    {
+        const auto [left,right]=audio::Gains(mix.volume,mix.pan);
+        const size_t first=size_t(frame)*Rate/Fps;
+        const auto &src=sample.mono;
+        for(size_t i=first;i<stereo.size()/2;++i) {
+            const size_t elapsed=(i-first)*sample.rate;
+            const size_t j=elapsed/Rate;
+            if(j>=src.size()) break;
+            const float t=float(elapsed%Rate)/float(Rate);
+            const float value=std::lerp(float(src[j]),float(src[std::min(j+1,src.size()-1)]),t);
+            stereo[2*i]+=left*value;
+            stereo[2*i+1]+=right*value;
+        }
+    }
+
+    bool Save(const std::filesystem::path &file) const
+    {
+        // Leave headroom for AAC when a hit, voice and blast overlap. Never
+        // normalize a quiet clip up to full volume.
+        float peak=0;
+        for(float s:stereo) peak=std::max(peak,std::abs(s));
+        if(peak<1) return false;
+        const float gain=std::min(1.f,30000.f/peak);
+        std::vector<int16_t> pcm(stereo.size());
+        for(size_t i=0;i<pcm.size();++i)
+            pcm[i]=int16_t(std::lround(stereo[i]*gain));
+        std::ofstream out(file,std::ios::binary);
+        out.write(reinterpret_cast<const char *>(pcm.data()),std::streamsize(pcm.size()*sizeof(int16_t)));
+        out.close();
+        return bool(out);
+    }
+};
+
 struct Recorder {
     App &app;
     const std::filesystem::path &folder;
     std::ostream &log;
+    audio::Bank bank{};
 
     void Reset(Weapon item, size_t targets=0)
     {
@@ -28,9 +72,22 @@ struct Recorder {
     template<typename Action>
     HRESULT Take(const char *clip, int frames, Action action)
     {
+        Soundtrack track(frames);
         char path[64];
         for(int i=0;i<frames;++i) {
             const bool hud=action(i);
+            // Follow the actual render view, including the side-on replays.
+            const V3 listener=LenSq(app.r.eye-app.camEye)<.0001f ?
+                app.player+Simulation::BodyOffset : app.r.eye;
+            for(const SoundEvent &sound:app.sounds) {
+                const auto *sample=bank.Next(sound.cue);
+                log<<clip<<"["<<std::dec<<i<<"]: "<<audio::Name(sound.cue)<<'\n';
+                if(!sample) {
+                    log<<"Missing recording in resources/audio"<<std::endl;
+                    return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
+                }
+                track.Add(i,*sample,Spatialize(sound,listener,app.r.cameraRight));
+            }
             app.DrawScene(hud);
             std::snprintf(path,sizeof(path),"%s-%04d.png",clip,i);
             const HRESULT hr=app.r.SaveFrame(folder/path);
@@ -38,6 +95,10 @@ struct Recorder {
                 log<<path<<": "<<std::hex<<hr<<std::endl;
                 return hr;
             }
+        }
+        if(!track.Save(folder/(std::string(clip)+".s16le"))) {
+            log<<clip<<": silent mix or failed to write audio"<<std::endl;
+            return E_FAIL;
         }
         log<<clip<<": "<<std::dec<<frames<<" frames"<<std::endl;
         return S_OK;
@@ -126,6 +187,9 @@ struct Recorder {
 HRESULT RecordMotion(App &app, const std::filesystem::path &folder, std::ostream &log)
 {
     Recorder record{app,folder,log};
+    const auto count=record.bank.Load(app.r.resourceRoot/"audio");
+    log<<"Audio bank: "<<std::dec<<count<<" samples"<<std::endl;
+    if(!count) return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
     HRESULT hr=app.r.Resize(1280,720);
     if(SUCCEEDED(hr)) hr=record.Blast();
     if(SUCCEEDED(hr)) hr=record.Laser();

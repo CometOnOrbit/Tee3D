@@ -15,6 +15,7 @@ void Simulation::Select(int w)
     if(w < 0 || w >= WeaponCount || w == weapon)
         return;
     weapon = w;
+    Sound(Cue::Switch,player+BodyOffset,.55f);
     attackAge = 100;
 }
 
@@ -23,15 +24,19 @@ void Simulation::HitBot(int index, float damage, V3 point)
     Bot& bot = bots[index];
     if(!bot.alive)
         return;
+    const bool newHit=bot.hitFlash<.095f;
     hitConfirm = bot.hitFlash = .15f;
+    Sound(damage>=3 ? Cue::HitStrong : Cue::HitWeak,player+BodyOffset,.42f);
     bot.health = std::max(0.f, bot.health - damage);
     if(bot.health > 0)
     {
         effects.push_back({EffectKind::Hit, point, 0, bot.color});
+        if(newHit) Sound(damage>=3 ? Cue::LongHurt : Cue::Hurt,bot.pos+BodyOffset,.7f);
         return;
     }
 
     bot.alive = false;
+    Sound(Cue::Frag,bot.pos+BodyOffset,.85f);
     bot.respawn = 3;
     if(hook.anchor == index)
         hook.Release();
@@ -48,6 +53,7 @@ void Simulation::TakeDamage(float amount)
     armor -= absorbed;
     health = std::max(0.f, health - (amount - absorbed));
     hurtFlash = .18f;
+    Sound(health<=0 ? Cue::Frag : amount>=3 ? Cue::LongHurt : Cue::Hurt,player+BodyOffset,.72f);
     if(health <= 0)
     {
         respawn = 2.2f;
@@ -66,6 +72,7 @@ void Simulation::HammerImpact()
         if(!bot.alive || LenSq(delta)>3.1f*3.1f || Dot(delta,ahead)<.35f)
             continue;
         const V3 push=Normalize(delta);
+        Sound(Cue::HammerHit,bot.pos+BodyOffset,.85f);
         HitBot(i,3,bot.pos+BodyOffset-push*BodyRadius);
         if(bot.alive) {
             bot.velocity+=push*(5.4f*tuning::SpeedUnit);
@@ -83,6 +90,7 @@ void Simulation::Fire()
         if(weapon != Gun)
         {
             SetMessage("OUT OF AMMO");
+            Sound(Cue::NoAmmo,player+BodyOffset,.54f);
             fireCooldown = .2f;
         }
         return;
@@ -90,6 +98,8 @@ void Simulation::Fire()
     if(ammo[weapon] > 0)
         --ammo[weapon];
     attackAge = 0;
+    constexpr Cue fireSounds[WeaponCount]={Cue::Swing,Cue::Pop,Cue::Spread,Cue::Lob,Cue::Beam};
+    Sound(fireSounds[weapon],player+BodyOffset,.79f);
 
     if(weapon == Hammer)
     {

@@ -28,6 +28,7 @@ void App::SetPaused(bool value)
 {
     if(paused==value) return;
     paused=value;
+    audio.SetPaused(paused);
     scoreboard=false;
     inputFrame={};
     input.SetGameplayCapture(!paused);

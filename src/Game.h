@@ -2,6 +2,7 @@
 
 #include "Simulation.h"
 #include "Renderer.h"
+#include "Audio.h"
 
 namespace tee {
 
@@ -9,7 +10,8 @@ struct App : Simulation {
     HWND hwnd{};
     Renderer r;
     Input input;
-    bool paused{};
+    Audio audio;
+    bool paused{}, muted{};
 
     void SetPaused(bool value);
     void UpdatePause();

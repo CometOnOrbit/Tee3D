@@ -2,6 +2,7 @@
 
 #include "GameTypes.h"
 #include "Input.h"
+#include "SoundEvents.h"
 
 namespace tee {
 
@@ -32,6 +33,7 @@ struct Simulation {
     std::vector<Projectile> shots;
     std::vector<Beam> beams;
     std::vector<Effect> effects;
+    std::vector<SoundEvent> sounds;
     float time{}, messageTime{};
     bool scoreboard{};
     std::string message;
@@ -59,6 +61,7 @@ private:
 
     int wheelRemainder{};
     float recharge{};
+    void Sound(Cue cue,V3 point,float gain=1.f);
 
     void ReadControls();
     void ChangeView(bool toFirstPerson, float distance);

@@ -26,6 +26,7 @@ void Simulation::UpdateBeams(float dt)
         if(!old.reflects || old.age>=tuning::BounceTime || now<tuning::BounceTime)
             continue;
         const V3 incoming=old.b-old.a;
+        Sound(Cue::Bounce,old.b,.90f);
         const V3 normal{0,1,0};
         const V3 reflected=Normalize(incoming-normal*(2*Dot(incoming,normal)));
         CastBeam(old.b,reflected,tuning::LaserTravel-Len(incoming),false,now-tuning::BounceTime);
@@ -38,6 +39,7 @@ void Simulation::UpdateBeams(float dt)
 void Simulation::Explode(V3 at)
 {
     effects.push_back({EffectKind::Burst,at});
+    Sound(Cue::Burst,at);
     // A single impulse per body at detonation. The expanding visible wave is
     // short-lived feedback, not a second collision or a frame-rate based force.
     auto apply = [&](V3 pos,V3 &speed) {

@@ -33,6 +33,7 @@ HRESULT Renderer::LoadAssets()
         error = "Missing resources/tee/tee.png or resources/game/game.png";
         return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
     }
+    resourceRoot=root/"resources";
     HRESULT hr = LoadTexture(AtlasPath(root,Atlas::Tee),teeSkin);
     if(SUCCEEDED(hr)) hr = LoadTexture(AtlasPath(root,Atlas::Game),gameAtlas);
     if(FAILED(hr)) error = "Could not decode the packed sprite atlases.";

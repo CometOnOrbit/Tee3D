@@ -21,7 +21,18 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $frames 'capture.log')) {
     $count = [int]$Matches[2]
     $target = Join-Path $out "$name.mp4"
     $source = Join-Path $frames "$name-%04d.png"
-    & $encoder -hide_banner -loglevel error -y -framerate 30 -start_number 0 -i $source -frames:v $count -c:v libx264 -crf 16 -preset fast -pix_fmt yuv420p -movflags +faststart $target
+    $pcm = Join-Path $frames "$name.s16le"
+    if ((Get-Item -LiteralPath $pcm).Length -ne $count * (48000 / 30) * 2 * 2) {
+        throw "Audio/video frame count mismatch for $name"
+    }
+    # Limit only the input sequence: -frames:v on the output may drop the
+    # final audio packets when the video encoder finishes before the muxer.
+    $duration = ($count / 30.0).ToString('F9', [Globalization.CultureInfo]::InvariantCulture)
+    & $encoder -hide_banner -loglevel error -y `
+        -framerate 30 -start_number 0 -t $duration -i $source `
+        -f s16le -ar 48000 -ac 2 -i $pcm -map 0:v:0 -map 1:a:0 `
+        -c:v libx264 -crf 16 -preset fast -pix_fmt yuv420p `
+        -c:a aac -b:a 192k -movflags +faststart $target
     if ($LASTEXITCODE -ne 0) { throw "Encoding failed for $name" }
     Write-Output "$target ($count frames)"
     ++$completed

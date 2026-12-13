@@ -1,0 +1,502 @@
+{
+  "jump.wav": {
+    "source": "foley_foot_left-01.wv",
+    "samples": 7633,
+    "source_sha256": "57d29a660a46285ca7f515a654d920aefb09372f7ed567672f27e6aab1435dce"
+  },
+  "jump-02.wav": {
+    "source": "foley_foot_left-02.wv",
+    "samples": 7968,
+    "source_sha256": "7dccd3bc468202a9905a19e59439ff57b0ddc43e1dfeea78d9dd3529760543da"
+  },
+  "jump-03.wav": {
+    "source": "foley_foot_left-03.wv",
+    "samples": 8689,
+    "source_sha256": "6d211e303fdd9c70ab6f409cc6ae0d674d21b5c3aeed3b0cfc6486cd07fb0304"
+  },
+  "jump-04.wav": {
+    "source": "foley_foot_left-04.wv",
+    "samples": 7200,
+    "source_sha256": "2a13cf79a69deb30f037b7965684a36e09201ee5c099d08da42cc4ac5352a093"
+  },
+  "jump-05.wav": {
+    "source": "foley_foot_right-01.wv",
+    "samples": 8113,
+    "source_sha256": "aefbd8ea8d480963dc5a26c602d40a8734c23bf0d66eb4e149f2ef8f428a20c4"
+  },
+  "jump-06.wav": {
+    "source": "foley_foot_right-02.wv",
+    "samples": 8401,
+    "source_sha256": "85b5608c7ef30812d1a378569c251f3bc9754a0cab615a1568ffcfdfa503566b"
+  },
+  "jump-07.wav": {
+    "source": "foley_foot_right-03.wv",
+    "samples": 8545,
+    "source_sha256": "cccf12a7ac83cda5dcfcb208531989b7f632cb8bf2f8c4a3dcdca23b7c29baf1"
+  },
+  "jump-08.wav": {
+    "source": "foley_foot_right-04.wv",
+    "samples": 7968,
+    "source_sha256": "405c8bf052b935086ae146711cb2a389d5d841164af7ea753a19e30e035928e0"
+  },
+  "air_jump.wav": {
+    "source": "foley_dbljump-01.wv",
+    "samples": 3203,
+    "source_sha256": "357306a02160f438704183bd742f79b483b0a2e5668c170ad6f9164700a011b0"
+  },
+  "air_jump-02.wav": {
+    "source": "foley_dbljump-02.wv",
+    "samples": 4805,
+    "source_sha256": "41adc56accc637a75eadf471e07cd06d5b6077b93813ce73dcd24e0802191599"
+  },
+  "air_jump-03.wav": {
+    "source": "foley_dbljump-03.wv",
+    "samples": 3203,
+    "source_sha256": "f0e5ef6ac76bcf3b3bd405b2bd2ec8e9ad3a2255bc7489f95087ceecb7d17380"
+  },
+  "swing.wav": {
+    "source": "wp_hammer_swing-01.wv",
+    "samples": 21072,
+    "source_sha256": "b82d0b29ddf27cdc42cfc96d053b6e798dcda0f27b286e3db9bd17e0a65e25b3"
+  },
+  "swing-02.wav": {
+    "source": "wp_hammer_swing-02.wv",
+    "samples": 21648,
+    "source_sha256": "aac130382125b3dac5aedd1ab8a6333a683c78937ec9f4c35601de86a5d8a2b1"
+  },
+  "swing-03.wav": {
+    "source": "wp_hammer_swing-03.wv",
+    "samples": 23616,
+    "source_sha256": "1db6aa2eaec8883946d82850e3ecca42462ce4beeba5b42a293689c03cbd567a"
+  },
+  "hammer_hit.wav": {
+    "source": "wp_hammer_hit-01.wv",
+    "samples": 23664,
+    "source_sha256": "9d10c3e4d7f50c3c60378a83241a75108a15ce1c9cf5cb6cca5557688a6049f7"
+  },
+  "hammer_hit-02.wav": {
+    "source": "wp_hammer_hit-02.wv",
+    "samples": 19296,
+    "source_sha256": "7f80900c476c95205e68ca65bbd31e0c8dacd9ae1749c5928665b8071cda9878"
+  },
+  "hammer_hit-03.wav": {
+    "source": "wp_hammer_hit-03.wv",
+    "samples": 16561,
+    "source_sha256": "63dd5728e82c7b48c77204185d7d56bea9812e1b71180c5562f06ac4c6ca9769"
+  },
+  "pop.wav": {
+    "source": "wp_gun_fire-01.wv",
+    "samples": 26688,
+    "source_sha256": "23fc8e30fb0464de894c8cbcd0e33a8eb97a233ad932e4b9ea594bbad9e4ac20"
+  },
+  "pop-02.wav": {
+    "source": "wp_gun_fire-02.wv",
+    "samples": 28032,
+    "source_sha256": "5eaf054b7fc6f6c4430741cead6de32152fb503d91e29f702fa5d2ce3ad19203"
+  },
+  "pop-03.wav": {
+    "source": "wp_gun_fire-03.wv",
+    "samples": 28081,
+    "source_sha256": "8870653fd6719fa0735718ca442649e9a83b1342fd4c25e87a61a04fafffe299"
+  },
+  "spread.wav": {
+    "source": "wp_shotty_fire-01.wv",
+    "samples": 29328,
+    "source_sha256": "261be7167a48081f8adc5021fcd5f5d817a193fc5f7aa0613d6b9317b6feca41"
+  },
+  "spread-02.wav": {
+    "source": "wp_shotty_fire-02.wv",
+    "samples": 29185,
+    "source_sha256": "8fd8d82058720c032f3485e1677ed8c03b016ab664966ee0de8f71aee8f9031a"
+  },
+  "spread-03.wav": {
+    "source": "wp_shotty_fire-03.wv",
+    "samples": 26688,
+    "source_sha256": "dae0a3d5a1f8d81c275526773a1870556fc1e3fe609cd37a01a66c55c55d1bac"
+  },
+  "lob.wav": {
+    "source": "wp_flump_launch-01.wv",
+    "samples": 16417,
+    "source_sha256": "76821ff41b1b5bd23e8bbbe8a475a6ad5390af04e88fdcb6f650ce7b5881f1fd"
+  },
+  "lob-02.wav": {
+    "source": "wp_flump_launch-02.wv",
+    "samples": 16513,
+    "source_sha256": "f8cd4da33def236baf2fda595f6322d8385cc5c62591a442aa5731c38b82d569"
+  },
+  "lob-03.wav": {
+    "source": "wp_flump_launch-03.wv",
+    "samples": 16225,
+    "source_sha256": "1446daa96c949ad658eced11d3d1bc742e7fe7e8a2aaf135a50d920d370f1fd2"
+  },
+  "burst.wav": {
+    "source": "wp_flump_explo-01.wv",
+    "samples": 42336,
+    "source_sha256": "766571f3793c7516645e6ef60feaa094bf843b98aaac9eabc4bc88c80b41b3f7"
+  },
+  "burst-02.wav": {
+    "source": "wp_flump_explo-02.wv",
+    "samples": 43633,
+    "source_sha256": "c5bb8bf02dd69ce73728945cc22d30a13f91f5682907c131b7080508cec55051"
+  },
+  "burst-03.wav": {
+    "source": "wp_flump_explo-03.wv",
+    "samples": 44784,
+    "source_sha256": "c9a93a3bdbe92d8983565226b4dd1ef1453a091fbd9aa14e4401c4e140409a7a"
+  },
+  "beam.wav": {
+    "source": "wp_laser_fire-01.wv",
+    "samples": 19968,
+    "source_sha256": "fb7e79029af244a3263189d1c2aa5b0b0e76e5bb3a57b0db9a1b0bcb59a958ad"
+  },
+  "beam-02.wav": {
+    "source": "wp_laser_fire-02.wv",
+    "samples": 20256,
+    "source_sha256": "9555f60cb81aece1552268c8da61bc5b2dda913153ef2ede73f57cbb118e3702"
+  },
+  "beam-03.wav": {
+    "source": "wp_laser_fire-03.wv",
+    "samples": 19776,
+    "source_sha256": "3369dd1f83c997a7ee826b32d883deef0d26d85680ad49b6297f5e7ee704156f"
+  },
+  "bounce.wav": {
+    "source": "wp_laser_bnce-01.wv",
+    "samples": 4176,
+    "source_sha256": "9ee109dadb583c21f42a97e5716d1d294d396b458a5b7e2c0e1da4effc630fb6"
+  },
+  "bounce-02.wav": {
+    "source": "wp_laser_bnce-02.wv",
+    "samples": 4176,
+    "source_sha256": "2bf2178f221de7f7ee44f0666aeb8e471e3d0006a3da020d961331a31c121cfa"
+  },
+  "bounce-03.wav": {
+    "source": "wp_laser_bnce-03.wv",
+    "samples": 4128,
+    "source_sha256": "c31755940c16fe333735b41b2f60d9d5e7d1cfa2f11ed7936c41ea661cbfddd2"
+  },
+  "hook_launch.wav": {
+    "source": "hook_loop-01.wv",
+    "samples": 31344,
+    "source_sha256": "2484c344f7b89da9238dc2ba93c9d300bcd5653c2a60fdbe21a2e7d7d0cb85ed"
+  },
+  "hook_launch-02.wav": {
+    "source": "hook_loop-02.wv",
+    "samples": 22752,
+    "source_sha256": "be586c921fff8ba383b1ab9dda0dcf8ec231f63ca2d1c82dc2d802d1bcd3ecdd"
+  },
+  "hook_player.wav": {
+    "source": "foley_body_impact-01.wv",
+    "samples": 8352,
+    "source_sha256": "32a14d72c8a8a4088f86d9df3716d5c8796eff6127af78beaf284ecfe5f62c90"
+  },
+  "hook_player-02.wav": {
+    "source": "foley_body_impact-02.wv",
+    "samples": 6432,
+    "source_sha256": "85a1ef8dec76822923e605dbf8ce5b5f910e9d7259bbfd640e5a22bb19a26288"
+  },
+  "hook_player-03.wav": {
+    "source": "foley_body_impact-03.wv",
+    "samples": 5905,
+    "source_sha256": "29ef2809acccc73b932a495466bf8d19a106215e5452b22e3f67b9d9549f5d32"
+  },
+  "hook_plate.wav": {
+    "source": "hook_attach-01.wv",
+    "samples": 5122,
+    "source_sha256": "699a4dd1966fb2003c43837ded7f5eefae4b6a6bd91208ff198ba2f59845ac7d"
+  },
+  "hook_plate-02.wav": {
+    "source": "hook_attach-02.wv",
+    "samples": 4805,
+    "source_sha256": "247c9db48646d2e34b4d406a4a5001e598b847e332059776a3a951fb4005eafe"
+  },
+  "hook_plate-03.wav": {
+    "source": "hook_attach-03.wv",
+    "samples": 4805,
+    "source_sha256": "f182a0024554dc254577e827b99290061c6f1d157e5a2e6f17c659d930a941f8"
+  },
+  "hook_miss.wav": {
+    "source": "hook_noattach-01.wv",
+    "samples": 6406,
+    "source_sha256": "8136261645eb150f8584b123f0306415686b878c110fe5da2af71c643abf7f8b"
+  },
+  "hook_miss-02.wav": {
+    "source": "hook_noattach-02.wv",
+    "samples": 8008,
+    "source_sha256": "a8250dfc6c7c7b7a71c117982686a872eea9405cee1e2e043f52052a93546c77"
+  },
+  "hook_miss-03.wav": {
+    "source": "hook_noattach-03.wv",
+    "samples": 4805,
+    "source_sha256": "9029477d259349da7317fda06765e7df9abe8cb799c5a4f2b51ba70ed85d64f7"
+  },
+  "hurt.wav": {
+    "source": "vo_teefault_pain_short-01.wv",
+    "samples": 7440,
+    "source_sha256": "464addc2dc872049f9834b8e4923d77a94e0436c8443d5c7f65e4746d66e00c4"
+  },
+  "hurt-02.wav": {
+    "source": "vo_teefault_pain_short-02.wv",
+    "samples": 9553,
+    "source_sha256": "e25ca83adbddbcc3f2e0a38212a3955818300cbcfff9221af938d6dd83719baa"
+  },
+  "hurt-03.wav": {
+    "source": "vo_teefault_pain_short-03.wv",
+    "samples": 7585,
+    "source_sha256": "26848a45310bb2ba4fa05500734a430928792930bf3a293160b803fa9f9403bb"
+  },
+  "hurt-04.wav": {
+    "source": "vo_teefault_pain_short-04.wv",
+    "samples": 11040,
+    "source_sha256": "3927f0cbf5af5a728ca5b61226cef77b48de01ec5d51e8f103caa4023166dd3b"
+  },
+  "hurt-05.wav": {
+    "source": "vo_teefault_pain_short-05.wv",
+    "samples": 6288,
+    "source_sha256": "0aed0384d4c541b0afb1c328dad67cb603e1cb93d849fde49c63242e01fde237"
+  },
+  "hurt-06.wav": {
+    "source": "vo_teefault_pain_short-06.wv",
+    "samples": 13777,
+    "source_sha256": "6ee2b5b85b418ba3a21f6df769fecaf4cbe67b9b5be7eb5e6c4d05370d71734d"
+  },
+  "hurt-07.wav": {
+    "source": "vo_teefault_pain_short-07.wv",
+    "samples": 9889,
+    "source_sha256": "42464533b5583519a4c13419cb8fb7c32bc3d5eddfa6f15e721bbce16952da6c"
+  },
+  "hurt-08.wav": {
+    "source": "vo_teefault_pain_short-08.wv",
+    "samples": 6960,
+    "source_sha256": "adaafcbf6c036725c3c754ffc828d4390acee475f2a557f455703bc4aa4fd7a9"
+  },
+  "hurt-09.wav": {
+    "source": "vo_teefault_pain_short-09.wv",
+    "samples": 8113,
+    "source_sha256": "e68f34a804999b787e8496c08a9ba517a8aa6ed27eed1bbefbf08091aa3712e9"
+  },
+  "hurt-10.wav": {
+    "source": "vo_teefault_pain_short-10.wv",
+    "samples": 17520,
+    "source_sha256": "a12e56f9e8f756ea4a184e4c7db28de087bc78bd97d01145def681be1b02c8e8"
+  },
+  "hurt-11.wav": {
+    "source": "vo_teefault_pain_short-11.wv",
+    "samples": 12096,
+    "source_sha256": "c8074f0a2cea4651c367120799c003e2c30ab64ed03dd21c7ff01f6decebb11b"
+  },
+  "hurt-12.wav": {
+    "source": "vo_teefault_pain_short-12.wv",
+    "samples": 6001,
+    "source_sha256": "91d0310fdbfa77508945b8af1af970f0c1a8d98bca9899048abdfa95a7eaa9a0"
+  },
+  "frag.wav": {
+    "source": "foley_body_splat-01.wv",
+    "samples": 35473,
+    "source_sha256": "0ec24c5f822b4727faaddc4b3daf73df5e8ed1ef1733cac8cec722aa0cde2d8a"
+  },
+  "frag-02.wav": {
+    "source": "foley_body_splat-02.wv",
+    "samples": 29424,
+    "source_sha256": "058438302e10f593014afe5481ac544c618a32d28cda93374216dc9bb92ffe9a"
+  },
+  "frag-03.wav": {
+    "source": "foley_body_splat-03.wv",
+    "samples": 29904,
+    "source_sha256": "222314f84ab9cba44be22a2c68d20863f3d7ba89da34af857ed55bf6e9eefe05"
+  },
+  "frag-04.wav": {
+    "source": "foley_body_splat-04.wv",
+    "samples": 31056,
+    "source_sha256": "fd97a1bd7d1dd388eaa4562027cc6942664c4423c59e01c564213376d4d3d91e"
+  },
+  "spawn.wav": {
+    "source": "vo_teefault_spawn-01.wv",
+    "samples": 12337,
+    "source_sha256": "95aac66b7f400c47f9bff31038cd50643b5867d31a86ec694c31eaf11b8f69bc"
+  },
+  "spawn-02.wav": {
+    "source": "vo_teefault_spawn-02.wv",
+    "samples": 39359,
+    "source_sha256": "4b4ca21b79cb22b12816b30d737fc0c794be54064e4f721434c19626f0e5af09"
+  },
+  "spawn-03.wav": {
+    "source": "vo_teefault_spawn-03.wv",
+    "samples": 43680,
+    "source_sha256": "f9e72ad08e38846e1c6fb0f93b5a6cb5028c1105cd58f5a9fa339ccfd2b2431e"
+  },
+  "spawn-04.wav": {
+    "source": "vo_teefault_spawn-04.wv",
+    "samples": 14593,
+    "source_sha256": "51709eca1fb4987efae410ba03a446aa7c1b539e1897e706a4d7f351bb256676"
+  },
+  "spawn-05.wav": {
+    "source": "vo_teefault_spawn-05.wv",
+    "samples": 25153,
+    "source_sha256": "1ea0a77da725648dd8d25c5b8270205b70d8abe8478d2bc413d74923c7be906c"
+  },
+  "spawn-06.wav": {
+    "source": "vo_teefault_spawn-06.wv",
+    "samples": 38497,
+    "source_sha256": "59e6a457957284e1f5436a958920211693e8525fba9962c0c4164734075515d1"
+  },
+  "spawn-07.wav": {
+    "source": "vo_teefault_spawn-07.wv",
+    "samples": 47136,
+    "source_sha256": "8db8a9c39ccb463e20ee856b00fd64ff158d67dbb64741f6d43640dfb2e6c8b8"
+  },
+  "pickup.wav": {
+    "source": "sfx_pickup_gun.wv",
+    "samples": 11664,
+    "source_sha256": "d0785d1ab73cf0594ad7e12d75c67f2c7d47ec1176611cb0bed4eb71f952c2e5"
+  },
+  "switch.wav": {
+    "source": "wp_switch-01.wv",
+    "samples": 13152,
+    "source_sha256": "08ad4549fb084590b6096c505e802513ea476e8e3ea2b500b3df93be94e2eea7"
+  },
+  "switch-02.wav": {
+    "source": "wp_switch-02.wv",
+    "samples": 13248,
+    "source_sha256": "50097ec8d36eb67633ec3623a7fe5819ea5aea2f1b463016cff8afeec9223175"
+  },
+  "switch-03.wav": {
+    "source": "wp_switch-03.wv",
+    "samples": 12720,
+    "source_sha256": "075eb56c5b429336e2e2e724ead9a4ab2c37d6aef52aa8360d412fd8ed02df2e"
+  },
+  "no_ammo.wav": {
+    "source": "wp_noammo-01.wv",
+    "samples": 8065,
+    "source_sha256": "dbbf1ca5e061d5de7f80e09c2721aae0e7cd17459a5b947c82f5a1e08ada1904"
+  },
+  "no_ammo-02.wav": {
+    "source": "wp_noammo-02.wv",
+    "samples": 8593,
+    "source_sha256": "af98fb85d468cc4214874593742c097e8192d34c6c39efbe5c3db62747fec0c5"
+  },
+  "no_ammo-03.wav": {
+    "source": "wp_noammo-03.wv",
+    "samples": 8593,
+    "source_sha256": "bdf392035663ccf899e43af1c55e5bc182052606cf4589f2aa912220270910eb"
+  },
+  "no_ammo-04.wav": {
+    "source": "wp_noammo-04.wv",
+    "samples": 8113,
+    "source_sha256": "c14396f9e97fb7fd67f5c0d8426a545b0b6dc0079c553d7e8753d568851841ac"
+  },
+  "no_ammo-05.wav": {
+    "source": "wp_noammo-05.wv",
+    "samples": 8256,
+    "source_sha256": "e75cb6de1150f6904c82c7a6ed6e5675c5b978159e6fbe1236748d3c7910e1f7"
+  },
+  "land.wav": {
+    "source": "foley_land-01.wv",
+    "samples": 8736,
+    "source_sha256": "289312e1db3a6706a47ceace3a8b96282f4166f77a9c52200a82bb992d80a6c6"
+  },
+  "land-02.wav": {
+    "source": "foley_land-02.wv",
+    "samples": 8401,
+    "source_sha256": "bcddfa2cf8a99c32810c11890fc269961820e843314fa726f3fe244c0be98390"
+  },
+  "land-03.wav": {
+    "source": "foley_land-03.wv",
+    "samples": 8736,
+    "source_sha256": "92c9ee10445376835a247bdf4b14dae35d02ae5f34b3dfc65da44cacc5ea6d80"
+  },
+  "land-04.wav": {
+    "source": "foley_land-04.wv",
+    "samples": 8640,
+    "source_sha256": "33540553b700255ff2e882f5de66089c15231dec282de7a133f902b59bf041eb"
+  },
+  "hit_weak.wav": {
+    "source": "sfx_hit_weak-01.wv",
+    "samples": 4705,
+    "source_sha256": "7bb4677978f900cff7f4dc115704978e75a0355e6e427c202db37d84867fc3e4"
+  },
+  "hit_weak-02.wav": {
+    "source": "sfx_hit_weak-02.wv",
+    "samples": 5376,
+    "source_sha256": "d1bc03525ceb9d0757357893f57a92614f87f7694a329e177fea61c7dea31125"
+  },
+  "hit_weak-03.wav": {
+    "source": "sfx_hit_weak-03.wv",
+    "samples": 5040,
+    "source_sha256": "5021b4087a29b4f6717a9a3be68b24fe9d0ce499d8578776ba157ee5666dc29e"
+  },
+  "hit_strong.wav": {
+    "source": "sfx_hit_strong-01.wv",
+    "samples": 4848,
+    "source_sha256": "5a29156c32409c55cfc845d8a5ec88811c17bec476aee0c0cb866c08310862a0"
+  },
+  "hit_strong-02.wav": {
+    "source": "sfx_hit_strong-02.wv",
+    "samples": 5136,
+    "source_sha256": "ba0749bba0d6fa50424ab6a17f43d11fa8b1d41d5bc425aba2f85b79464cccf4"
+  },
+  "long_hurt.wav": {
+    "source": "vo_teefault_pain_long-01.wv",
+    "samples": 54145,
+    "source_sha256": "1ae1fbcc80b9740b7744705d199ec8ad4005d2eb6975b80a21842a2833e48c12"
+  },
+  "long_hurt-02.wav": {
+    "source": "vo_teefault_pain_long-02.wv",
+    "samples": 45600,
+    "source_sha256": "601e9be9647c7003b79a081cde55cf8a6f1b4c43fc97339d7e15b4a1d5c39901"
+  },
+  "armor.wav": {
+    "source": "sfx_pickup_arm-01.wv",
+    "samples": 6336,
+    "source_sha256": "4366a1eb08bddaf700a686738f7c893838db7605a0b157a358f89b76d8bf6cf6"
+  },
+  "armor-02.wav": {
+    "source": "sfx_pickup_arm-02.wv",
+    "samples": 5233,
+    "source_sha256": "a8937b0c7a90718015668eb89bb255261dc870c9330548769f2f39f550aeeb54"
+  },
+  "armor-03.wav": {
+    "source": "sfx_pickup_arm-03.wv",
+    "samples": 7200,
+    "source_sha256": "e17b009df74ee405888a670e94d59d6788e8056f7f5378fc1aa4fa4d45e1c09d"
+  },
+  "armor-04.wav": {
+    "source": "sfx_pickup_arm-04.wv",
+    "samples": 5328,
+    "source_sha256": "83ff6479e9afa11c4a3cf1e2c6a3353a36ab5f2411ca270d30a23f99b3ab75ab"
+  },
+  "heal.wav": {
+    "source": "sfx_pickup_hrt-01.wv",
+    "samples": 4609,
+    "source_sha256": "44e1821a28c810c6b8419db176006a0ca9a6309755047246ff984b1cf90583a9"
+  },
+  "heal-02.wav": {
+    "source": "sfx_pickup_hrt-02.wv",
+    "samples": 5089,
+    "source_sha256": "76d1f97d15ee366847883893b039fa6c690af5342943555425f33ff400f46d5c"
+  },
+  "pickup_lob.wav": {
+    "source": "sfx_pickup_launcher.wv",
+    "samples": 20832,
+    "source_sha256": "ca315e975caac1b8f8c8a9e70d23048f9a32bb8d6a57585beea95923f3474f9a"
+  },
+  "pickup_spread.wav": {
+    "source": "sfx_pickup_sg.wv",
+    "samples": 20928,
+    "source_sha256": "d546b906be6e20767114bd5a143ca8e00b2e0ab1fe35f7190cb0be545df78703"
+  },
+  "weapon_spawn.wav": {
+    "source": "sfx_spawn_wpn-01.wv",
+    "samples": 12960,
+    "source_sha256": "8134ab694c8060c29a4cc68b50452f11136bd938d3516572c853a279a2e138b7"
+  },
+  "weapon_spawn-02.wav": {
+    "source": "sfx_spawn_wpn-02.wv",
+    "samples": 11425,
+    "source_sha256": "1b89b86913cf46e78c4f4e5dfb63506a89ee193e4136cbf6676c00d17377b8e8"
+  },
+  "weapon_spawn-03.wav": {
+    "source": "sfx_spawn_wpn-03.wv",
+    "samples": 11473,
+    "source_sha256": "ff637c35fe157783ab8fbd45831ac02ca178952f3b1a4c80c5773fefd76177cb"
+  }
+}

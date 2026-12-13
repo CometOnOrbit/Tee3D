@@ -14,6 +14,7 @@ void Simulation::UpdateHook(float dt)
         hook.Release();
     } else if(hook.stage==Stage::Idle) {
         hook.stage = Stage::Flying;
+        Sound(Cue::HookLaunch,center,.36f);
         hook.point = center;
         hook.direction = WorldAim();
     }
@@ -39,10 +40,12 @@ void Simulation::UpdateHook(float dt)
         hook.travel += hit.distance;
         if(hit.bot>=0 || hit.floor) {
             hook.stage = Stage::Attached;
+            Sound(hit.bot>=0 ? Cue::HookPlayer : Cue::HookPlate,hook.point,.88f);
             hook.attachedTime = 0;
             hook.anchor = hit.bot;
             hook.cable = Len(hook.point-center);
         } else if(hook.travel>=reach-.0001f) {
+            Sound(Cue::HookMiss,hook.point,.80f);
             hook.Release();
         }
         return;

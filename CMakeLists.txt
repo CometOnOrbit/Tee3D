@@ -42,10 +42,16 @@ add_library(tee_renderer STATIC
     src/assets/AssetPack.cpp
 )
 target_link_libraries(tee_renderer PUBLIC d3d11 dxgi d3dcompiler windowscodecs ole32 gdi32 user32)
+add_library(tee_audio STATIC src/Audio.cpp)
+target_include_directories(tee_audio PUBLIC src)
+target_link_libraries(tee_audio PUBLIC xaudio2 ole32)
 if(BUILD_TESTING)
     add_executable(pause_tests tests/PauseTests.cpp src/Pause.cpp src/Input.cpp src/Game.cpp)
-    target_link_libraries(pause_tests PRIVATE tee_simulation tee_renderer)
+    target_link_libraries(pause_tests PRIVATE tee_simulation tee_renderer tee_audio)
     add_test(NAME pause COMMAND pause_tests)
+    add_executable(audio_tests tests/AudioTests.cpp)
+    target_link_libraries(audio_tests PRIVATE tee_audio tee_simulation)
+    add_test(NAME audio COMMAND audio_tests "${CMAKE_CURRENT_SOURCE_DIR}/resources/audio" 100)
 endif()
 
 add_executable(tee3d WIN32
@@ -65,12 +71,12 @@ add_executable(tee3d WIN32
     src/HUD.cpp
     src/Input.cpp
 )
-target_link_libraries(tee3d PRIVATE tee_simulation tee_renderer shell32)
+target_link_libraries(tee3d PRIVATE tee_simulation tee_renderer tee_audio shell32)
 
 add_custom_command(TARGET tee3d POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/resources"
         "$<TARGET_FILE_DIR:tee3d>/resources"
-    COMMENT "Copying resource atlases beside tee3d.exe"
+    COMMENT "Copying texture and sound banks beside tee3d.exe"
     VERBATIM
 )

@@ -53,6 +53,7 @@ public:
     Mesh sphere, drum, stick, block, puff, spike;
     Mesh chainLink, hookTip;
     Texture teeSkin, gameAtlas;
+    std::filesystem::path resourceRoot;
     std::string error;
 
     HRESULT Init(HWND hwnd, int w, int h, bool software = false);

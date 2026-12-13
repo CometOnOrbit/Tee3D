@@ -49,6 +49,19 @@ void Simulation::SetMessage(std::string text)
     messageTime = 1.8f;
 }
 
+void Simulation::Sound(Cue cue,V3 point,float gain)
+{
+    // Coalesce pellets and closely spaced physics substeps. Retain distinct
+    // sources, but never play several copies of the same cue at the same spot.
+    for(auto &event:sounds) {
+        if(event.cue==cue && LenSq(event.point-point)<1.f) {
+            event.gain=std::max(event.gain,gain);
+            return;
+        }
+    }
+    sounds.push_back({cue,point,gain});
+}
+
 void Simulation::SpawnPlayer()
 {
     player = velocity = {};
@@ -60,6 +73,7 @@ void Simulation::SpawnPlayer()
     ammo = {-1, 10, 5, 5, 5};
     grounded = doubleJump = true;
     effects.push_back({EffectKind::Spawn, player + BodyOffset});
+    Sound(Cue::Spawn,player+BodyOffset,.72f);
 }
 
 void Simulation::UpdateTimers(float dt)
@@ -112,6 +126,7 @@ void Simulation::UpdateBots(float dt)
             bot.health = 10;
             bot.spawnFlash = .4f;
             effects.push_back({EffectKind::Spawn, bot.pos + BodyOffset, 0, bot.color});
+            Sound(Cue::Spawn,bot.pos+BodyOffset,.75f);
         }
     }
 }
@@ -123,8 +138,11 @@ void Simulation::UpdatePickups(float dt)
         if(!item.visible)
         {
             Countdown(item.timer, dt);
-            if(!item.timer)
+            if(!item.timer) {
                 item.visible = true;
+                if(item.type==PickupType::WeaponItem)
+                    Sound(Cue::WeaponSpawn,item.pos,.55f);
+            }
             continue;
         }
         if(respawn > 0 || LenSq(player - item.pos) > 1.25f * 1.25f)
@@ -135,6 +153,8 @@ void Simulation::UpdatePickups(float dt)
                 continue;
             ammo[item.weapon] = 10;
             Select(item.weapon);
+            Sound(item.weapon==Grenade ? Cue::PickupLob :
+                  item.weapon==Shotgun ? Cue::PickupSpread : Cue::Pickup,item.pos,.8f);
             SetMessage(std::string(WeaponName(item.weapon)) + " + AMMO");
         }
         else
@@ -144,6 +164,7 @@ void Simulation::UpdatePickups(float dt)
             if(stat >= 10)
                 continue;
             const int amount = std::min(5, 10 - int(stat));
+            Sound(isHealth ? Cue::Heal : Cue::Armor,item.pos,.82f);
             stat = std::min(10.f, stat + 5);
             SetMessage(std::string(isHealth ? "HEALTH +" : "ARMOR +") + std::to_string(amount));
         }
@@ -155,6 +176,7 @@ void Simulation::UpdatePickups(float dt)
 
 void Simulation::Step(float dt)
 {
+    sounds.clear();
     ReadControls();
     UpdateTimers(dt);
     UpdateBots(dt);

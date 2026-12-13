@@ -111,6 +111,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 		return 3;
 	}
 
+	if(!app.audio.Init(app.r.resourceRoot/"audio"))
+		OutputDebugStringW(L"Audio output unavailable. Continuing without sound.\n");
 	ShowWindow(app.hwnd, show);
 	UpdateWindow(app.hwnd);
 	app.UpdateCamera();
@@ -148,6 +150,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 	}
 
 	app.input.Shutdown();
+	app.audio.Shutdown();
 	app.r.Shutdown();
 	gApp = nullptr;
 	return 0;

@@ -27,6 +27,7 @@ void Accelerate(V3 &velocity, V3 wish, bool grounded, float dt)
 void Simulation::MovePlayer(float dt)
 {
     if(inputFrame.keysPressed[VK_SPACE] && (grounded || doubleJump)) {
+        Sound(grounded ? Cue::Jump : Cue::AirJump,player+BodyOffset,.75f);
         velocity.y = grounded ? tuning::Jump : tuning::AirJump;
         doubleJump = grounded;
         grounded = false;
@@ -44,8 +45,10 @@ void Simulation::MovePlayer(float dt)
         velocity.y -= tuning::Gravity*step;
         UpdateHook(step);
         MoveTargets(step);
+        const bool landing=!grounded && velocity.y<-4;
         player += tuning::Displacement(velocity,step);
         ResolveBodies();
+        if(landing && grounded) Sound(Cue::Land,player,.52f);
     }
     if(grounded)
         stride=std::fmod(stride+std::hypot(player.x-before.x,player.z-before.z)*1.45f,2*PI);

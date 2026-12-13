@@ -15,7 +15,16 @@ void App::UpdateInput(float dt)
         UpdatePause();
         return;
     }
+    if(inputFrame.keysPressed['M']) {
+        muted=!muted;
+        audio.SetMuted(muted);
+        SetMessage(muted ? "SOUND OFF" : "SOUND ON");
+    }
     Step(dt);
+    for(const auto &event:sounds) {
+        const auto mix=Spatialize(event,player+BodyOffset,Right());
+        audio.Play(event.cue,mix.volume,mix.pan);
+    }
     r.View(camEye,camTarget,Cross(Right(),aimDir));
 }
 
