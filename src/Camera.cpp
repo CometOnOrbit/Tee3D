@@ -4,35 +4,32 @@ namespace tee {
 namespace {
 
 constexpr V3 EyeLift{0, .13f, 0};
-constexpr float MinPitch = -1.36f;
-constexpr float MaxPitch = 1.18f;
+constexpr float MinPitch = -PI/2;
+constexpr float MaxPitch = PI/2;
 constexpr float Clearance = .23f;
 
-// Solve pitch and boom length as a pair. Clamping only eye.y and then
-// looking towards the sky pushes the player's feet below the frustum.
-float Boom(float wanted, float pitch)
-{
-    const float t=std::clamp(pitch/.38f,0.f,1.f);
-    return wanted-std::clamp(wanted-4.65f,0.f,1.50f)*t;
-}
+// Shorten the arm, not the input pitch. At the poles the world ray
+// passes through the player rather than a point in front of their toes.
 float Rise(float boom)
 {
     return std::min(boom*.217f,1.46f);
 }
 
-float FramedPitch(float requested, float boom, float centerY, float floor)
+float Smooth(float t)
 {
-    auto height = [&](float angle) {
-        const float d=Boom(boom,angle);
-        return centerY+Rise(d)*std::cos(angle)-d*std::sin(angle);
-    };
-    if(height(requested)>=floor) return requested;
-    float low=MinPitch, high=requested;
-    for(int j=0;j<18;++j) {
-        const float mid=(low+high)*.5f;
-        if(height(mid)<floor) high=mid; else low=mid;
-    }
-    return low;
+    t=std::clamp(t,0.f,1.f);
+    return t*t*(3-2*t);
+}
+
+float Shoulder(float distance,float angle)
+{
+    return Rise(distance)*Smooth((MaxPitch-std::abs(angle))/(MaxPitch-1.025f));
+}
+
+float Boom(float wanted,float angle)
+{
+    const float approach=Smooth((-angle-.25f)/1.3f);
+    return wanted-std::min(wanted-4.65f,2.1f)*approach;
 }
 
 // Entry distance on a normalized ray. A ray already inside a body hits it
@@ -52,7 +49,7 @@ float SphereEntry(V3 from, V3 dir, V3 center, float radius)
 
 V3 Simulation::Forward() const
 {
-    const float horizontal = std::cos(pitch);
+    const float horizontal = std::max(0.f,std::cos(pitch));
     return {std::sin(yaw) * horizontal, std::sin(pitch), -std::cos(yaw) * horizontal};
 }
 
@@ -87,7 +84,7 @@ float Simulation::CameraRise() const
 {
     // At a 56 degree vertical FOV this projects the player center to 70% of
     // the frame. Limit the offset at long zooms to preserve close targeting.
-    return Rise(Boom(cameraDistance,pitch));
+    return Shoulder(cameraDistance,pitch);
 }
 
 void Simulation::ChangeView(bool toFirstPerson, float distance)
@@ -100,10 +97,17 @@ void Simulation::ChangeView(bool toFirstPerson, float distance)
     const V3 delta = aimPoint - player - BodyOffset - (firstPerson ? EyeLift : V3{});
     pitch = std::atan2(delta.y, std::hypot(delta.x, delta.z));
     if(!firstPerson) {
-        // On automatic dolly-in the reticle height also depends on pitch.
-        const float direction = pitch;
-        for(int j=0;j<6;++j)
-            pitch=direction-std::asin(std::min(1.f,CameraRise()/std::max(.001f,Len(delta))));
+        // Invert the pitch-dependent shoulder offset, including when aiming
+        // at the ground close enough to be inside the usual camera rise.
+        const float flat=std::hypot(delta.x,delta.z);
+        float low=MinPitch, high=pitch;
+        for(int j=0;j<22;++j) {
+            const float mid=(low+high)*.5f;
+            const float height=delta.y*std::cos(mid)-flat*std::sin(mid);
+            if(height>Shoulder(distance,mid)) low=mid;
+            else high=mid;
+        }
+        pitch=(low+high)*.5f;
     }
     pitch = std::clamp(pitch, MinPitch, MaxPitch);
 }
@@ -111,32 +115,12 @@ void Simulation::ChangeView(bool toFirstPerson, float distance)
 void Simulation::SyncCamera()
 {
     const V3 center = player + BodyOffset;
-    float elevation = pitch;
-    if(!firstPerson) {
-        // Consume excess mouse motion at the plate limit, so looking back
-        // down responds to the very first reverse delta, without a dead zone.
-        pitch = FramedPitch(pitch,cameraDistance,center.y,Clearance);
-        float floor = Clearance;
-        const V3 back{-std::sin(yaw),0,std::cos(yaw)};
-        for(const auto &bot:bots) {
-            if(!bot.alive) continue;
-            const V3 delta=bot.pos-player;
-            const float behind=Dot(back,delta);
-            if(behind<=0) continue;
-            const float lateral=std::abs(Dot(Right(),delta));
-            const float extent=std::max(0.f,behind-cameraDistance-.2f);
-            const float gap=std::hypot(lateral,extent);
-            const float weight=std::clamp((2.45f-gap)/1.25f,0.f,1.f);
-            if(weight<=0) continue;
-            const float ceiling=bot.pos.y+BodyOffset.y+BodyRadius+.33f;
-            floor=std::max(floor,Clearance+(ceiling-Clearance)*weight*weight*(3-2*weight));
-        }
-        elevation=FramedPitch(pitch,cameraDistance,center.y,floor);
-    }
-    const float boom=firstPerson ? 0.f : Boom(cameraDistance,elevation);
-    aimDir={std::sin(yaw)*std::cos(elevation),std::sin(elevation),-std::cos(yaw)*std::cos(elevation)};
+    pitch=std::clamp(pitch,MinPitch,MaxPitch);
+    aimDir=Forward();
     const V3 up = Cross(Right(), aimDir);
-    const V3 pivot = center + (firstPerson ? EyeLift : up * Rise(boom));
+    const float boom=firstPerson ? 0.f : Boom(cameraDistance,pitch);
+    const float shoulder=CameraRise();
+    const V3 pivot = center + (firstPerson ? EyeLift : up * shoulder);
 
     // Begin at the player's depth so targets behind the player never steal
     // the reticle. Aim through a visible sphere to its projected mid-plane:
@@ -147,8 +131,40 @@ void Simulation::SyncCamera()
         : hit.distance;
     aimPoint = pivot + aimDir * distance;
 
-    camEye = pivot - aimDir*boom;
+    // Anticipate the floor instead of hitting a hard pitch stop. Compress
+    // the arm before reaching the horizon of the ground-level orbit.
+    float arm=boom;
+    if(!firstPerson) {
+        const float fraction=std::max(0.f,pitch)*.80f;
+        const float floorArm=std::max(center.y-Clearance,boom*(1-fraction));
+        arm=std::min(boom,floorArm);
+    }
+    camEye=pivot-aimDir*arm;
+    if(!firstPerson) {
+        // A shallow ramp over nearby balls avoids the jump from a full
+        // boom to a point-blank camera when a tangent crosses a sphere.
+        float minimum=Clearance;
+        for(const Bot &bot:bots) {
+            if(!bot.alive) continue;
+            const V3 delta=camEye-bot.pos-BodyOffset;
+            const float rise=1.22f-.58f*std::hypot(delta.x,delta.z);
+            const float over=Smooth((delta.y+2.6f)/1.7f);
+            minimum=std::max(minimum,camEye.y+std::max(0.f,rise-delta.y)*over);
+        }
+        camEye.y=std::max(camEye.y,minimum);
+        aimDir=Normalize(aimPoint-camEye);
+    }
     camTarget = camEye + aimDir * 10;
+    // The near character is framed independently when the camera would
+    // go below the plate. Collision, shots and aim all use the real position.
+    renderOffset={};
+    if(!firstPerson) {
+        const float visualBoom=std::max(arm,boom-
+            std::clamp(boom-4.65f,0.f,1.5f)*Smooth(pitch/.45f));
+        const float rise=pitch>0 ? Rise(visualBoom) : shoulder;
+        renderOffset=camEye+aimDir*visualBoom-Cross(Right(),aimDir)*rise-center;
+    }
+    bodyOpacity=firstPerson ? 1.f : 1.f-.55f*Smooth((-pitch-1.17f)/.32f);
 }
 
 V3 Simulation::WorldAim() const
@@ -165,6 +181,8 @@ V3 Simulation::Muzzle() const
     V3 point = firstPerson
         ? camEye + aimDir * 1.10f + right * .25f - Cross(right, aimDir) * .145f
         : player + BodyOffset + right * .82f + WorldAim() * 1.10f - V3{0, .1f, 0};
+    const float down=Smooth((-WorldAim().y-.76f)/.24f);
+    point=Lerp(point,player+BodyOffset+WorldAim()*.64f,down);
     point.y = std::max(.12f, point.y);
     return point;
 }

@@ -14,6 +14,21 @@ void App::DrawScene(bool hud)
 
     for(const Bot &bot : bots) {
         if(!bot.alive) continue;
+        // When the camera is outside the player, a target *behind* them
+        // may lie directly on the sightline. Fade only that occluder,
+        // never a character in front of the player or in a side replay.
+        if(!firstPerson && respawn<=0 && LenSq(camEye-r.eye)<.0001f) {
+            const V3 center=player+BodyOffset;
+            const V3 back=Normalize(camEye-center);
+            const V3 delta=bot.pos-player;
+            const float behind=Dot(delta,back);
+            if(behind>0 && behind<Len(camEye-center)+BodyRadius) {
+                const float gap=Len(delta-back*behind);
+                const float visible=std::clamp((gap-.72f)/1.12f,0.f,1.f);
+                if(visible<.08f) continue;
+                r.ActorOpacity(visible*visible*(3-2*visible));
+            }
+        }
         Actor target{};
         target.at = bot.pos;
         target.velocity = bot.velocity;
@@ -26,6 +41,7 @@ void App::DrawScene(bool hud)
         target.spawn = bot.spawnFlash/.4f;
         target.clock = time;
         DrawActor(r,target);
+        r.ActorOpacity(1);
     }
 
     Actor local{};
@@ -43,7 +59,14 @@ void App::DrawScene(bool hud)
     local.hooking = hook.Visible();
     local.hookPoint = hook.point;
     local.firstPerson = firstPerson;
-    if(!firstPerson && respawn<=0) DrawActor(r,local);
+    if(!firstPerson && respawn<=0) {
+        if(LenSq(camEye-r.eye)<.0001f) {
+            local.at+=renderOffset;
+            r.ActorOpacity(bodyOpacity);
+        }
+        DrawActor(r,local);
+        r.ActorOpacity(1);
+    }
     if(respawn<=0) DrawHook(r,local);
     DrawEffects(r,*this);
     if(firstPerson && respawn<=0) {

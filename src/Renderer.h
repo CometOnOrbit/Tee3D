@@ -58,7 +58,8 @@ public:
     HRESULT Init(HWND hwnd, int w, int h, bool software = false);
     HRESULT Resize(int w, int h);
     void Shutdown();
-    void View(V3 from, V3 to);
+    void View(V3 from, V3 to, V3 up={0,1,0});
+    void ActorOpacity(float amount) { actorAlpha=amount; }
     void Begin(float time);
     void DrawBackdrop();
     void ClearDepth();
@@ -139,6 +140,7 @@ private:
     float glyphHeight{}, glyphPad{}, glyphWidth{};
     UINT uiCapacity{}, samples{1};
     float time_{};
+    float actorAlpha{1.f};
     bool comInitialized{};
     std::vector<Vertex> uiVertices;
     std::vector<UiRun> uiRuns;

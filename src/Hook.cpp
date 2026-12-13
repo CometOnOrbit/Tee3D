@@ -39,6 +39,7 @@ void Simulation::UpdateHook(float dt)
         hook.travel += hit.distance;
         if(hit.bot>=0 || hit.floor) {
             hook.stage = Stage::Attached;
+            hook.attachedTime = 0;
             hook.anchor = hit.bot;
             hook.cable = Len(hook.point-center);
         } else if(hook.travel>=reach-.0001f) {
@@ -48,6 +49,14 @@ void Simulation::UpdateHook(float dt)
     }
 
     if(hook.anchor>=0) {
+        // Only body attachments time out. Holding a spent hook doesn't
+        // launch it again: the player must release and press once more.
+        hook.attachedTime+=dt;
+        if(hook.attachedTime+1.e-5f>=tuning::HookPlayerTime ||
+           hook.anchor>=int(bots.size())) {
+            hook.Release();
+            return;
+        }
         Bot &target=bots[hook.anchor];
         const V3 toPlayer=player-target.pos;
         const float distance=Len(toPlayer);

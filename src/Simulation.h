@@ -16,6 +16,8 @@ struct Simulation {
     V3 player{}, velocity{};
     float yaw{}, pitch{}, cameraDistance{6.75f};
     V3 aimDir{0, 0, -1}, camEye{}, camTarget{}, aimPoint{};
+    V3 renderOffset{};
+    float bodyOpacity{1};
     bool firstPerson{}, grounded{true}, doubleJump{true};
 
     float health{10}, armor{}, fireCooldown{}, hurtFlash{}, respawn{};
@@ -64,7 +66,7 @@ private:
     Contact Trace(V3 origin, V3 dir, float limit) const;
     void MovePlayer(float dt);
     void MoveTargets(float dt);
-    void ResolveBodies(float previousY);
+    void ResolveBodies();
     void UpdateHook(float dt);
     void UpdatePickups(float dt);
     void UpdateTimers(float dt);

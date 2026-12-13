@@ -22,6 +22,7 @@ constexpr float AirJump = 12 * SpeedUnit;
 constexpr float Gravity = .5f * AccelUnit;
 constexpr float HookReach = 380 * UnitsPerPixel;
 constexpr float HookSpeed = 80 * SpeedUnit;
+constexpr float HookPlayerTime = 60.f/TickRate;
 constexpr float PullAccel = 3 * AccelUnit;
 constexpr float PullSpeed = 15 * SpeedUnit;
 constexpr float LobSpeed = 1000 * UnitsPerPixel;

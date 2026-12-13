@@ -13,7 +13,7 @@ struct HookLine {
 
     Stage stage{Stage::Idle};
     V3 point{}, direction{};
-    float cable{}, travel{};
+    float cable{}, travel{}, attachedTime{};
     int anchor{-1};
 
     bool Attached() const { return stage==Stage::Attached; }

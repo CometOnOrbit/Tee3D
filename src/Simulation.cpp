@@ -167,8 +167,13 @@ void Simulation::Step(float dt)
             SyncCamera();
         MovePlayer(dt);
     }
-    else
-        MoveTargets(dt);
+    else {
+        const int steps=std::max(1,int(std::ceil(dt*200)));
+        for(int i=0;i<steps;++i) {
+            MoveTargets(dt/steps);
+            ResolveBodies();
+        }
+    }
     UpdatePickups(dt);
     // A moving player's rendered pose and input ray must use the same frame.
     SyncCamera();

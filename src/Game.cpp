@@ -5,7 +5,7 @@ namespace tee {
 void App::UpdateCamera()
 {
     SyncCamera();
-    r.View(camEye, camTarget);
+    r.View(camEye,camTarget,Cross(Right(),aimDir));
 }
 
 void App::UpdateInput(float dt)
@@ -16,7 +16,7 @@ void App::UpdateInput(float dt)
         return;
     }
     Step(dt);
-    r.View(camEye, camTarget);
+    r.View(camEye,camTarget,Cross(Right(),aimDir));
 }
 
 void App::Frame(float dt)

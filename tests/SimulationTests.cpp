@@ -149,14 +149,14 @@ void KeepCharacterOnScreen()
     const float halfFov=std::tan(28*PI/180);
     for(float distance:{4.65f,5.45f,6.75f,9.f,11.f}) {
         for(float height:{0.f,.55f,2.f,7.f,12.f}) {
-            for(int j=-136;j<=118;++j) {
-                s.pitch=j*.01f;
+            for(int j=-160;j<=160;++j) {
+                s.pitch=std::clamp(j*.01f,-PI/2,PI/2);
                 s.player.y=height;
                 s.cameraDistance=distance;
                 s.SyncCamera();
                 CHECK(s.camEye.y>=.229f);
                 const V3 up=Cross(s.Right(),s.aimDir);
-                const V3 center=s.player+s.BodyOffset-s.camEye;
+                const V3 center=s.player+s.BodyOffset+s.renderOffset-s.camEye;
                 const float depth=Dot(center,s.aimDir);
                 const float heightOnScreen=Dot(center,up);
                 const float lower=heightOnScreen+halfFov*depth;
@@ -164,7 +164,7 @@ void KeepCharacterOnScreen()
                 const float extent=s.BodyRadius*std::sqrt(1+halfFov*halfFov);
                 CHECK(upper>extent && lower>extent);
                 for(float z:{-.3f,.57f}) {
-                    const V3 foot=s.player+V3{0,.04f,z}-s.camEye;
+                    const V3 foot=s.player+V3{0,.04f,z}+s.renderOffset-s.camEye;
                     CHECK(Dot(foot,up)+Dot(foot,s.aimDir)*halfFov>0);
                 }
             }
@@ -184,6 +184,22 @@ void KeepCharacterOnScreen()
     s.inputFrame.wheel=WHEEL_DELTA;
     s.Step(Tick);
     CHECK(s.cameraDistance<6.75f && s.weapon==Hammer);
+    for(bool first:{true,false}) {
+        s.InitWorld();
+        s.firstPerson=first;
+        s.inputFrame.mouseDy=-1050;
+        s.Step(Tick);
+        CHECK(s.aimDir.y>.99999f && s.WorldAim().y>.99999f);
+        s.inputFrame.mouseDy=1050;
+        s.Step(Tick);
+        CHECK(s.aimDir.y<-.99999f && s.WorldAim().y<-.99999f);
+        CHECK(Len(s.aimPoint-s.player)<.001f);
+        s.inputFrame={};
+        s.Select(Grenade);
+        s.Fire();
+        for(int j=0;j<30;++j) s.Step(Tick);
+        CHECK(s.player.y>4 && std::hypot(s.player.x,s.player.z)<.001f);
+    }
 }
 
 void HookStages()
@@ -231,6 +247,62 @@ void HookStages()
     s.inputFrame.mouseDown[1] = true;
     for(int i=0;i<12;++i) s.Step(Tick);
     CHECK(s.hook.Attached() && s.hook.anchor<0 && std::abs(s.hook.point.y)<.001f);
+    for(int i=0;i<210;++i) s.Step(Tick);
+    CHECK(s.hook.Attached() && s.hook.anchor<0);
+    s.InitWorld();
+    s.inputFrame.mouseDown[1]=true;
+    for(int i=0;i<48 && !s.hook.Attached();++i) s.Step(Tick);
+    CHECK(s.hook.Attached() && s.hook.anchor==0);
+    for(int i=0;i<142;++i) s.Step(Tick);
+    CHECK(s.hook.Attached());
+    for(int i=0;i<4;++i) s.Step(Tick);
+    CHECK(!s.hook.Attached() && s.hook.anchor==-1);
+    for(int i=0;i<240;++i) s.Step(Tick);
+    CHECK(s.hook.stage==Stage::Spent);
+    s.inputFrame={};
+    s.Step(Tick);
+    CHECK(s.hook.stage==Stage::Idle);
+}
+
+void RoundBodies()
+{
+    for(int hz:{30,60,120,240}) {
+        Simulation s;
+        s.InitWorld();
+        s.pickups.clear();
+        s.bots.resize(1);
+        Bot &b=s.bots[0];
+        const float dt=1.f/hz;
+        s.player=b.pos+V3{0,2.1f,0};
+        s.grounded=s.doubleJump=false;
+        s.velocity={0,-5,0};
+        // Land squarely on a head while holding a hook and spamming space.
+        s.inputFrame.mouseDown[1]=true;
+        s.hook.stage=HookLine::Stage::Attached;
+        s.hook.anchor=0;
+        for(int i=0;i<2*hz && !s.grounded;++i) {
+            s.inputFrame.keysPressed[VK_SPACE]=(i%2)==0;
+            s.Step(dt);
+            CHECK(!s.grounded || s.player.y==0);
+            CHECK(!s.doubleJump || s.grounded);
+            CHECK(s.player.y<=2.101f && s.velocity.y<.5f);
+            CHECK(Len(s.player-b.pos)>2*s.BodyRadius-.001f);
+        }
+        CHECK(s.grounded && s.doubleJump && s.player.y==0);
+        CHECK(std::hypot(s.player.x-b.pos.x,s.player.z-b.pos.z)>1.7f);
+        s.InitWorld();
+        s.pickups.clear();
+        s.bots.resize(2);
+        s.bots[0].pos={0,0,-2};
+        s.bots[1].pos={0,0,-3.73f};
+        s.inputFrame.keysDown['W']=true;
+        for(int n=0;n<hz/2;++n) {
+            s.Step(dt);
+            CHECK(Len(s.player-s.bots[0].pos)>1.719f);
+            CHECK(Len(s.bots[0].pos-s.bots[1].pos)>1.719f);
+        }
+        CHECK(s.bots[1].pos.z<-4.f && s.bots[0].pos.z<-2.4f);
+    }
 }
 
 void MovementResponse()
@@ -307,7 +379,7 @@ void CloseRangeAndPickups()
         if(w == Hammer)
         {
             s.inputFrame.mouseDown[1] = true;
-            for(int i = 0; i < 480; ++i)
+            for(int i = 0; i < 96; ++i)
                 s.Step(Tick);
             const float distance = Len(s.player - s.bots[0].pos);
             CHECK(s.hook.Attached() && distance >= 2 * s.BodyRadius - .001f && distance < 3);
@@ -352,6 +424,7 @@ int main()
     OrbitAndParallax();
     KeepCharacterOnScreen();
     HookStages();
+    RoundBodies();
     MovementResponse();
     HammerMotion();
     CloseRangeAndPickups();

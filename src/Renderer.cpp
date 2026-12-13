@@ -205,13 +205,13 @@ HRESULT Renderer::Resize(int w, int h)
     return S_OK;
 }
 
-void Renderer::View(V3 from, V3 to)
+void Renderer::View(V3 from, V3 to, V3 up)
 {
     eye = from;
     cameraForward = Normalize(to-from);
-    cameraRight = Normalize(Cross(cameraForward,{0,1,0}));
+    cameraRight = Normalize(Cross(cameraForward,up));
     cameraUp = Cross(cameraRight,cameraForward);
-    view = LookAt(from,to,{0,1,0});
+    view = LookAt(from,to,up);
 }
 
 void Renderer::Begin(float time)
@@ -299,9 +299,14 @@ void Renderer::Draw(const Mesh &mesh, const M4 &world, Color color, float ink, P
 {
     Bind(mesh);
     Use(Shader::Solid);
+    const bool ghost=actorAlpha<1;
+    if(ghost) {
+        color.a*=actorAlpha;
+        ctx->OMSetBlendState(samples>1 ? coverage.Get() : blend.Get(),nullptr,0xffffffff);
+    }
     if(ink>0) {
         ctx->RSSetState(inkRaster.Get());
-        SetConstants(world,Color::Hex(0x12101a),ink,float(Paint::Flat));
+        SetConstants(world,Color::Hex(0x12101a,actorAlpha),ink,float(Paint::Flat));
         ctx->Draw(mesh.count,0);
         ctx->RSSetState(raster.Get());
     }
@@ -311,6 +316,7 @@ void Renderer::Draw(const Mesh &mesh, const M4 &world, Color color, float ink, P
         ctx->OMSetBlendState(blend.Get(),nullptr,0xffffffff);
     }
     ctx->Draw(mesh.count,0);
+    if(ghost) ctx->OMSetBlendState(nullptr,nullptr,0xffffffff);
     if(paint==Paint::Wave) {
         ctx->OMSetDepthStencilState(depthOn.Get(),0);
         ctx->OMSetBlendState(nullptr,nullptr,0xffffffff);
