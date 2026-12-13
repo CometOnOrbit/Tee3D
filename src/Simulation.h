@@ -71,6 +71,8 @@ private:
     void SpawnPlayer();
     void HitBot(int index, float damage, V3 point);
     void TakeDamage(float amount);
+    void CastBeam(V3 origin, V3 direction, float remaining, bool allowBounce, float age = 0);
+    void UpdateBeams(float dt);
     void Explode(V3 at);
     void HammerImpact();
 };

@@ -33,15 +33,15 @@ std::vector<Vertex> Lathe(std::span<const Ring> rings, int sides)
     return v;
 }
 
-std::vector<Vertex> MakeBall()
+std::vector<Vertex> MakeBall(int slices, int stacks)
 {
-    std::array<Ring,29> profile;
+    std::vector<Ring> profile(stacks+1);
     for(size_t i=0; i<profile.size(); ++i) {
         float angle = (float(i)/(profile.size()-1)-.5f)*PI;
         float z = std::sin(angle), r = std::max(0.f,std::cos(angle));
         profile[i] = {z*.5f,r*.5f,z,r};
     }
-    return Lathe(profile,52);
+    return Lathe(profile,slices);
 }
 
 std::vector<Vertex> MakeBlock()
@@ -94,7 +94,12 @@ HRESULT Renderer::CreateGeometry()
         {-.473f,.5f,0,1}, {.473f,.5f,0,1}, {.492f,.47f,.7f,.7f},
         {.5f,.385f,1,0}, {.5f,0,1,0}
     };
-    HRESULT hr = CreateMesh(sphere,MakeBall());
+    constexpr Ring dart[] = {
+        {-.5f,0,-1,0}, {-.5f,.4f,-.5f,.86f}, {-.4f,.5f,.49f,.87f}, {.5f,0,.49f,.87f}
+    };
+    HRESULT hr = CreateMesh(sphere,MakeBall(52,28));
+    if(SUCCEEDED(hr)) hr = CreateMesh(puff,MakeBall(18,12));
+    if(SUCCEEDED(hr)) hr = CreateMesh(spike,Lathe(dart,12));
     if(SUCCEEDED(hr)) hr = CreateMesh(drum,Lathe(mallet,48));
     if(SUCCEEDED(hr)) hr = CreateMesh(stick,Lathe(bar,28));
     if(SUCCEEDED(hr)) hr = CreateMesh(block,MakeBlock());

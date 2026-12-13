@@ -118,63 +118,51 @@ void Simulation::Fire()
         }
         break;
     case Grenade:
-        fireCooldown = .72f;
-        shots.push_back({origin, dir * 17 + V3{0, 3, 0}, 0, 1.35f, 0, Grenade, true});
-        break;
-    case Rifle:
     {
-        fireCooldown = .68f;
-        const Contact hit = Trace(origin, dir, 35);
-        const V3 end = origin + dir * hit.distance;
-        beams.push_back({origin, end});
-        if(hit.bot >= 0)
-            HitBot(hit.bot, 4, end);
+        fireCooldown = .72f;
+        // Preserve the short-range reticle despite a low, off-centre hand.
+        // Beyond that calibration distance the shot falls in a visible arc.
+        const float rise = .5f*tuning::LobGravity*
+            std::min(5.f,Len(aimPoint-origin))/tuning::LobSpeed;
+        shots.push_back({origin, dir*tuning::LobSpeed + V3{0,rise,0}, 0, 2.f, 0, Grenade, true});
         break;
     }
+    case Rifle:
+        fireCooldown = .68f;
+        CastBeam(origin,dir,tuning::LaserTravel,true);
+        break;
     default:
         break;
     }
 }
 
-void Simulation::Explode(V3 at)
-{
-    effects.push_back({EffectKind::Burst, at});
-    for(int i = 0; i < int(bots.size()); ++i)
-    {
-        const V3 center = bots[i].pos + BodyOffset;
-        const float distance = Len(center - at);
-        if(bots[i].alive && distance < 5.3f)
-            HitBot(i, 5 * (1 - distance / 6), center + Normalize(at - center) * BodyRadius);
-    }
-    const float distance = Len(player + BodyOffset - at);
-    if(distance < 3.8f)
-        TakeDamage(distance < 2.6f ? 2.f : 1.f);
-}
-
 void Simulation::UpdateProjectiles(float dt)
 {
-    for(Beam& beam : beams)
-        beam.life -= dt;
-    std::erase_if(beams, [](const Beam& beam) { return beam.life <= 0; });
-
+    UpdateBeams(dt);
     for(Projectile& p : shots)
     {
-        const float step = std::min(dt, p.fuse - p.life);
-        const V3 gravity{0, p.explosive ? -12.f : 0.f, 0};
-        const V3 movement = (p.vel + gravity * (.5f * step)) * step;
-        p.vel += gravity * step;
-        p.life += step;
-        const float travel = Len(movement);
-        if(travel > .00001f)
+        // Break parabolic sweeps into short chords even on long frames.
+        float left=dt;
+        while(left>0 && p.life<p.fuse)
         {
-            const V3 dir = movement / travel;
-            const Contact hit = Trace(p.pos, dir, travel);
-            p.pos += dir * hit.distance;
-            if(hit.bot >= 0 || hit.floor)
+            const float step = std::min({left,p.fuse-p.life,.01f});
+            left -= step;
+            const V3 gravity{0, p.explosive ? -tuning::LobGravity : 0.f, 0};
+            const V3 movement = (p.vel + gravity * (.5f * step)) * step;
+            p.vel += gravity * step;
+            p.life += step;
+            const float travel = Len(movement);
+            if(travel > .00001f)
             {
-                p.life = p.fuse;
-                if(hit.bot >= 0 && !p.explosive)
-                    HitBot(hit.bot, p.weapon == Shotgun ? 1.2f : 1.f, p.pos);
+                const V3 dir = movement / travel;
+                const Contact hit = Trace(p.pos, dir, travel);
+                p.pos += dir * hit.distance;
+                if(hit.bot >= 0 || hit.floor)
+                {
+                    p.life = p.fuse;
+                    if(hit.bot >= 0 && !p.explosive)
+                        HitBot(hit.bot, p.weapon == Shotgun ? 1.2f : 1.f, p.pos);
+                }
             }
         }
         if(p.life >= p.fuse && p.explosive)

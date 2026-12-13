@@ -33,8 +33,8 @@ struct Texture {
     int width{}, height{};
 };
 
-enum class Paint { Toon, Flat, Bark, Handle, Satin };
-enum class Decal { Shadow, Spawn, Glint, Spark, Halo, Ring };
+enum class Paint { Toon, Flat, Bark, Handle, Satin, Laser, Fireball, Smoke, Wave };
+enum class Decal { Shadow, Spawn, Glint, Spark, Halo, Ring, Ray };
 
 // D3D objects are owned by the renderer, not the simulation. World meshes use
 // positive scales and outward-facing triangles so the ink pass can expand just
@@ -50,7 +50,7 @@ public:
     bool ready{};
     M4 view{}, proj{};
     V3 cameraRight{1,0,0}, cameraUp{0,1,0}, cameraForward{0,0,-1}, eye{};
-    Mesh sphere, drum, stick, block;
+    Mesh sphere, drum, stick, block, puff, spike;
     Texture teeSkin, gameAtlas;
     std::string error;
 

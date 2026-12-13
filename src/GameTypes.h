@@ -46,7 +46,8 @@ struct Projectile {
 
 struct Beam {
     V3 a, b;
-    float life{.12f};
+    float age{};
+    bool reflects{};
 };
 
 struct Pickup {

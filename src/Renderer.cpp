@@ -306,7 +306,15 @@ void Renderer::Draw(const Mesh &mesh, const M4 &world, Color color, float ink, P
         ctx->RSSetState(raster.Get());
     }
     SetConstants(world,color,0,float(paint));
+    if(paint==Paint::Wave) {
+        ctx->OMSetDepthStencilState(depthRead.Get(),0);
+        ctx->OMSetBlendState(blend.Get(),nullptr,0xffffffff);
+    }
     ctx->Draw(mesh.count,0);
+    if(paint==Paint::Wave) {
+        ctx->OMSetDepthStencilState(depthOn.Get(),0);
+        ctx->OMSetBlendState(nullptr,nullptr,0xffffffff);
+    }
 }
 
 void Renderer::Sprite(const Texture &tex, V3 center, V3 across, V3 up,
@@ -358,6 +366,7 @@ void Renderer::Shutdown()
     ready = false;
     if(ctx) ctx->ClearState();
     quad = {}; sphere = {}; drum = {}; stick = {}; block = {};
+    puff = {}; spike = {};
     font = {}; teeSkin = {}; gameAtlas = {};
     uiVertices.clear();
     uiRuns.clear();

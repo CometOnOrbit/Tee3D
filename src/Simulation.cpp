@@ -1,5 +1,6 @@
 #include "Simulation.h"
 #include "Motion.h"
+#include "Tuning.h"
 
 namespace tee {
 namespace {
@@ -74,7 +75,9 @@ void Simulation::UpdateTimers(float dt)
     Countdown(hitConfirm, dt);
     for(Effect& effect : effects)
         effect.age += dt;
-    std::erase_if(effects, [](const Effect& effect) { return effect.age >= .8f; });
+    std::erase_if(effects, [](const Effect& effect) {
+        return effect.age >= (effect.kind==EffectKind::Burst ? tuning::BurstTime : .8f);
+    });
     if(ammo[Gun] < 10)
     {
         recharge += dt;

@@ -99,6 +99,35 @@ float4 PSSolid(Out i):SV_TARGET {
     float3 light = normalize(float3(.55,.88,-.34) + v*.65);
     float d = dot(n,light);
     float nv = saturate(dot(n,v));
+    if(kind>4.5 && kind<5.5) {
+        // Perpendicular view component keeps the stripe in the middle of
+        // the cylinder, including when looking almost along the beam.
+        float3 axis = normalize(uWorld[2].xyz);
+        float3 radial = v - axis * dot(v,axis);
+        float face = abs(dot(n,radial))*rsqrt(max(1.e-7,dot(radial,radial)));
+        float3 col = lerp(float3(.10,.10,.39),float3(.19,.39,1),smoothstep(.44,.65,face));
+        col = lerp(col,float3(.41,.85,1),smoothstep(.72,.83,face));
+        return float4(lerp(col,float3(.98,1,1),smoothstep(.89,.94,face)),1);
+    }
+    if(kind>5.5 && kind<6.5) {
+        float hot = saturate(nv + .06 * n.y);
+        float3 flame = lerp(float3(.94,.22,.04),float3(1,.51,.035),smoothstep(.16,.28,hot));
+        flame = lerp(flame,float3(1,.84,.09),smoothstep(.50,.62,hot));
+        flame = lerp(flame,float3(1,1,.76),smoothstep(.79,.89,hot));
+        return float4(flame*base,1);
+    }
+    if(kind>6.5 && kind<7.5) {
+        float3 col = base * (.67+.16*saturate(d)+.30*smoothstep(.0,.11,d));
+        col += float3(.14,.12,.09)*smoothstep(.78,.94,d);
+        return float4(col*lerp(.77,1,smoothstep(.10,.24,nv)),1);
+    }
+    if(kind>7.5) {
+        // The wave is a transparent shell; render just its facing surface.
+        clip(dot(n,v));
+        float rim = 1-smoothstep(.025,.26,nv);
+        float alpha = .016+.69*rim+.15*(1-smoothstep(.0,.55,nv));
+        return float4(lerp(base,1,rim*.87),i.c.a*alpha);
+    }
     // A broad warm midtone, a thin reflected-light rim and one legible
     // two-tone crescent. This is intentionally not a glossy plastic shader.
     float e = max(.015, fwidth(d)*.68);
@@ -165,8 +194,11 @@ float4 PSDecal(Out i):SV_TARGET {
     } else if(kind<4.5) {
         a = saturate(1-d*d);
         a *= a*a;
-    } else {
+    } else if(kind<5.5) {
         a = 1-smoothstep(param-aa,param+aa,abs(d-(.96-param)));
+    } else {
+        float band = saturate(1-abs(p.y));
+        a = band*band*(1-smoothstep(.96,1,abs(p.x)));
     }
     return float4(rgb,i.c.a*a);
 }

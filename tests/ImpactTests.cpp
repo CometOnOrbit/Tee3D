@@ -1,0 +1,137 @@
+#include "Simulation.h"
+#include "Tuning.h"
+
+#include <cstdio>
+#include <cstdlib>
+
+namespace {
+using namespace tee;
+#define CHECK(condition) do { if(!(condition)) { \
+    std::fprintf(stderr,"line %d: %s\n",__LINE__,#condition); std::exit(1); \
+} } while(false)
+
+Bot Target(V3 pos)
+{
+    Bot b;
+    b.pos=b.spawn=pos;
+    return b;
+}
+
+void Laser()
+{
+    Simulation s;
+    s.InitWorld();
+    s.Select(Rifle);
+    s.Fire();
+    CHECK(s.bots[0].health==6 && s.beams.size()==1 && !s.beams[0].reflects);
+    s.Step(.16f);
+    CHECK(s.beams.size()==1 && s.bots[0].health==6);
+    for(bool first:{false,true}) {
+        s.InitWorld();
+        s.firstPerson=first;
+        s.bots.clear();
+        s.pickups.clear();
+        s.Select(Rifle);
+        s.pitch=-.32f;
+        s.SyncCamera();
+        s.Fire();
+        CHECK(s.beams.size()==1 && s.beams[0].reflects);
+        const auto in=s.beams[0];
+        CHECK(in.b.y==0 && in.a.y>0);
+        CHECK(Len(in.b-s.aimPoint)<.0001f);
+        s.Step(tuning::BounceTime-.001f);
+        CHECK(s.beams.size()==1);
+        s.Step(.0011f);
+        CHECK(s.beams.size()==2 && !s.beams[1].reflects);
+        const auto out=s.beams[1];
+        const V3 a=Normalize(in.b-in.a), b=Normalize(out.b-out.a);
+        CHECK(Len(in.b-out.a)<.0001f && b.y>0);
+        CHECK(Len(b-V3{a.x,-a.y,a.z})<.0001f);
+        CHECK(std::abs(Len(in.a-in.b)+Len(out.a-out.b)-tuning::LaserTravel)<.0002f);
+        s.Step(.5f);
+        CHECK(s.beams.empty());
+
+        // Enter the path after firing: the reflected segment must do a new trace.
+        s.fireCooldown=0;
+        s.Fire();
+        s.Step(.1f);
+        s.bots.push_back(Target(in.b+b*(Simulation::BodyOffset.y/b.y)-Simulation::BodyOffset));
+        CHECK(s.bots[0].health==10);
+        s.Step(.06f);
+        CHECK(s.bots[0].health==6 && s.beams.size()==2);
+        CHECK(std::abs(Len(s.beams[1].b-s.bots[0].pos-s.BodyOffset)-s.BodyRadius)<.001f);
+        s.Step(.5f);
+        CHECK(s.beams.empty() && s.bots[0].health==6);
+    }
+    // A miss beyond the edge of the plate must not bounce off empty space.
+    s.InitWorld();
+    s.player.z=-197;
+    s.pitch=-.12f;
+    s.Select(Rifle);
+    s.SyncCamera();
+    s.Fire();
+    CHECK(s.beams.size()==1 && !s.beams[0].reflects && s.beams[0].b.y<0);
+}
+
+void Shock()
+{
+    Simulation s;
+    s.player.z=1.4f;
+    s.bots={Target({-1.4f,0,0}),Target({0,0,-3.3f}),Target({6,0,0}),Target({1.4f,0,0})};
+    s.bots[3].alive=false;
+    s.bots[3].respawn=2;
+    s.shots.push_back({{0,0,0},{0,-1,0},0,1,0,Grenade,true});
+    s.UpdateProjectiles(.01f);
+    CHECK(s.shots.empty() && s.effects.front().kind==EffectKind::Burst);
+    CHECK(s.health==7 && !s.grounded && s.velocity.z>10 && s.velocity.y>10);
+    CHECK(s.bots[0].velocity.x<-10 && s.bots[0].velocity.y>10);
+    CHECK(s.bots[0].health==4 && s.bots[1].health<10 && s.bots[1].health>4);
+    CHECK(Len(s.bots[0].velocity)>Len(s.bots[1].velocity) && s.bots[1].velocity.z<0);
+    CHECK(LenSq(s.bots[2].velocity)==0 && s.bots[2].health==10);
+    CHECK(LenSq(s.bots[3].velocity)==0);
+    s.Step(.12f);
+    CHECK(s.player.z>2.8f && s.player.y>.9f && s.bots[0].pos.x<-2.8f);
+    for(int k=0;k<120;++k) s.Step(1.f/120);
+    CHECK(s.effects.empty() && s.bots[0].health==4 && s.health==7);
+    // No NaNs or dead zone for a fuse expiring at the centre of a body.
+    s.InitWorld();
+    s.shots.push_back({s.BodyOffset,{},0,.00001f,0,Grenade,true});
+    s.UpdateProjectiles(.02f);
+    CHECK(s.velocity.y>25 && std::isfinite(s.velocity.y));
+}
+
+void Gameplay(int fps,bool first)
+{
+    Simulation s;
+    s.InitWorld();
+    s.firstPerson=first;
+    s.pitch=-1.36f;
+    s.SyncCamera();
+    s.Select(Grenade);
+    s.Fire();
+    const float dt=1.f/fps;
+    float peak=0;
+    for(int j=0;j<fps;++j) {
+        s.Step(dt);
+        peak=std::max(peak,s.player.y);
+    }
+    std::printf("%d Hz %s: blast jump %.2f, hp %.1f\n",fps,first?"FP":"TP",peak,s.health);
+    CHECK(s.health<10 && peak>1.f && s.shots.empty());
+    s.InitWorld();
+    s.Select(Grenade);
+    s.Fire();
+    for(int j=0;j<fps/3;++j) s.Step(dt);
+    CHECK(s.bots[0].health==4 && s.bots[0].pos.z<-10.6f && s.health==10);
+}
+
+} // namespace
+
+int main()
+{
+    Laser();
+    Shock();
+    for(int fps:{30,60,120,240})
+        for(bool first:{false,true})
+            Gameplay(fps,first);
+    std::puts("Impact checks passed");
+}

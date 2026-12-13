@@ -49,6 +49,8 @@ void DrawMallet(Renderer &r, const Actor &actor, V3 center, Color hand);
 void DrawHeldItem(Renderer &r, const Actor &actor, V3 center, Color hand);
 void DrawPickups(Renderer &r, const Simulation &game);
 void DrawEffects(Renderer &r, const Simulation &game);
+void DrawBurst(Renderer &r, const Effect &burst);
+void DrawBeam(Renderer &r, const Beam &beam);
 void DrawHook(Renderer &r, const Actor &actor);
 V3 HookHand(const Actor &actor);
 void DrawShadows(Renderer &r, const Simulation &game);

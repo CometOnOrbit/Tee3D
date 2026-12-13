@@ -24,11 +24,15 @@ constexpr float HookReach = 380 * UnitsPerPixel;
 constexpr float HookSpeed = 80 * SpeedUnit;
 constexpr float PullAccel = 3 * AccelUnit;
 constexpr float PullSpeed = 15 * SpeedUnit;
+constexpr float LobSpeed = 1000 * UnitsPerPixel;
+constexpr float LobGravity = 1400 * UnitsPerPixel;
 constexpr float BlastRadius = 135 * UnitsPerPixel;
 constexpr float BlastCore = 48 * UnitsPerPixel;
 constexpr float BlastImpulse = 12 * SpeedUnit;
 constexpr float LaserTravel = 800 * UnitsPerPixel;
 constexpr float BounceTime = .15f;
+constexpr float BeamFade = .23f;
+constexpr float BurstTime = .9f;
 
 inline float Retention(bool grounded, float dt) {
     return std::pow(grounded ? GroundRetention : AirRetention,dt*TickRate);

@@ -13,6 +13,7 @@ endif()
 add_library(tee_simulation STATIC
     src/Camera.cpp
     src/Hook.cpp
+    src/Impacts.cpp
     src/TargetPhysics.cpp
     src/Movement.cpp
     src/Motion.cpp
@@ -24,6 +25,9 @@ if(BUILD_TESTING)
     add_executable(tee3d_tests tests/SimulationTests.cpp)
     target_link_libraries(tee3d_tests PRIVATE tee_simulation)
     add_test(NAME simulation COMMAND tee3d_tests)
+    add_executable(impact_tests tests/ImpactTests.cpp)
+    target_link_libraries(impact_tests PRIVATE tee_simulation)
+    add_test(NAME impacts COMMAND impact_tests)
 endif()
 
 add_library(tee_renderer STATIC
@@ -43,6 +47,8 @@ add_executable(tee3d WIN32
     src/Props.cpp
     src/Mallet.cpp
     src/Effects.cpp
+    src/Blast.cpp
+    src/Beam.cpp
     src/HookRenderer.cpp
     src/Preview.cpp
     src/HUD.cpp

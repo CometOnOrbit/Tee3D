@@ -7,24 +7,23 @@ void Scatter(Renderer &r, const Effect &effect)
 {
     const bool spawn = effect.kind==EffectKind::Spawn;
     const bool pop = effect.kind==EffectKind::Frag;
-    const bool burst = effect.kind==EffectKind::Burst;
     const bool impact = effect.kind==EffectKind::Hit;
-    const float lifetime = impact ? .27f : .58f;
+    const float lifetime = impact ? .31f : .66f;
     const float t = effect.age/lifetime;
     if(t>=1) return;
-    const float radius = impact ? .62f : (burst ? 2.27f : 1.32f);
-    const int count = impact ? 5 : (pop || burst ? 19 : 11);
+    const float radius = impact ? .94f : (pop ? 2.2f : 1.68f);
+    const int count = impact ? 7 : (pop ? 25 : 13);
     const Color team = Team(effect.team).body;
     const V3 at = effect.pos;
     const V3 x = r.cameraRight, y = r.cameraUp;
     if(!impact) {
         const float ring = radius*(.61f+2*t);
-        Color c = burst ? Color::Hex(0xffc244) : Color::Hex(0xfff1b5);
+        Color c = Color::Hex(0xfff1b5);
         c.a = (1-t)*(1-t)*.8f;
         r.Mark(Decal::Ring,{at.x,.015f,at.z},{ring,0,0},{0,0,ring},c,.055f-.042f*t);
     }
-    if(burst || pop) {
-        Color c = burst ? Color::Hex(0xffbf3f) : team;
+    if(pop) {
+        Color c = team;
         c.a = .9f*(1-t);
         r.Mark(Decal::Halo,at,x*(radius*2),y*(radius*2),c);
     }
@@ -38,13 +37,12 @@ void Scatter(Renderer &r, const Effect &effect)
         V3 p = at+out*reach - r.cameraForward*(impact?.19f:.63f);
         p.y += (spawn ? t*.89f : (.89f*t-1.57f*t*t))*radius;
         if(p.y<.02f) continue;
-        const float size = (impact?.26f:.48f)*(.65f+.35f*speed)*(1-.73f*t);
-        if((burst || pop) && k%3) {
+        const float size = (impact?.38f:.63f)*(.65f+.35f*speed)*(1-.73f*t);
+        if(pop && k%3) {
             const float d = size*(1-t);
-            Oval(r,p,{d,d,d},k%2 ? (burst ? Color::Hex(0xff9255) : team) :
-                 Mix(team,{},.50f),0,Paint::Flat);
+            r.Draw(r.puff,Pose(p,{d,d,d}),k%2 ? team : Mix(team,{},.50f),0,Paint::Flat);
         } else {
-            const Decal kind = impact || pop || burst ? Decal::Spark : Decal::Glint;
+            const Decal kind = impact || pop ? Decal::Spark : Decal::Glint;
             const Color c = Color::Hex(k%2 ? 0xffce45 : 0xfff1a6,1-t*t);
             r.Mark(kind,p,out*size,tangent*size,c);
         }
@@ -62,25 +60,22 @@ void DrawEffects(Renderer &r, const Simulation &game)
             const float a = shot.life*9.f;
             V3 u = r.cameraRight*std::cos(a)+r.cameraUp*std::sin(a);
             V3 v = r.cameraUp*std::cos(a)-r.cameraRight*std::sin(a);
-            Picture(r,"weapon_grenade_projectile",p,u*.46f,v*.46f);
+            Picture(r,"weapon_grenade_projectile",p,u*.63f,v*.63f);
         } else {
             Rod(r,p-along*.275f,p,.114f,Color::Hex(0xffdf82),.018f,Paint::Flat);
         }
-        for(int j=1;j<=5;++j) {
+        for(int j=1;j<=(shot.explosive?9:5);++j) {
             if(shot.life<j*.011f) continue;
-            const float d = (.115f-.017f*j)*(shot.explosive ? 1.6f : 1.f);
-            Oval(r,p-along*(j*.26f+.18f),{d,d,d},Color::Hex(0xf9efce),0,Paint::Flat);
+            const float d = shot.explosive ? .28f-.022f*j : .115f-.017f*j;
+            const V3 tail=p-along*(j*.31f+.14f);
+            r.Draw(r.puff,Pose(tail,{d,d,d}),Color::Hex(0xf9efce),0,Paint::Flat);
         }
     }
-    for(const auto &beam : game.beams) {
-        const float d = .106f*(beam.life/.12f);
-        Rod(r,beam.a,beam.b,d,Color::Hex(0x9eefff),.015f,Paint::Flat);
-        const V3 offset = -r.cameraForward*(d*.36f);
-        Rod(r,beam.a+offset,beam.b+offset,d*.51f,{},0,Paint::Flat);
-        r.Mark(Decal::Halo,beam.b,r.cameraRight*.85f,r.cameraUp*.85f,Color::Hex(0x4cfbff,.84f));
+    for(const Beam &beam : game.beams) DrawBeam(r,beam);
+    for(const Effect &fx : game.effects) {
+        if(fx.kind==EffectKind::Burst) DrawBurst(r,fx);
+        else Scatter(r,fx);
     }
-    for(const Effect &fx : game.effects)
-        Scatter(r,fx);
 }
 
 } // namespace tee::art
