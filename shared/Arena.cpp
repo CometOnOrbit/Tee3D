@@ -95,6 +95,21 @@ void Arena::Load(ArenaId which,std::vector<Bot> &bots,std::vector<Pickup> &picku
     item(53,20,3,PickupType::WeaponItem,Shotgun);
     item(4,22,6,PickupType::WeaponItem,Grenade);
     item(54,34,-12,PickupType::WeaponItem,Grenade);
+    item(29,22,5.5f,PickupType::WeaponItem,ArcPistol);
+    item(34,22,5.5f,PickupType::WeaponItem,Sword);
+    item(40,22,-4,PickupType::WeaponItem,Bazooka);
+    item(26,10,-14,PickupType::WeaponItem,Cluster);
+    item(41,31,8,PickupType::WeaponItem,Chainsaw);
+    item(17,26,1,PickupType::WeaponItem,Harpoon);
+    item(36,35,-16,PickupType::WeaponItem,Scythe);
+    item(21,31,-16,PickupType::WeaponItem,Bouncer);
+    item(35,42,8,PickupType::WeaponItem,Flamer);
+    item(30,42,-6,PickupType::WeaponItem,SpikedBat);
+    item(14,14,-12,PickupType::WeaponItem,Cryo);
+    item(48,12,-10,PickupType::WeaponItem,SawLauncher);
+    item(12,37,-5,PickupType::WeaponItem,Shuriken);
+    item(50,38,10,PickupType::WeaponItem,Claw);
+    item(9,30,9,PickupType::WeaponItem,Boomerang);
 }
 
 } // namespace tee

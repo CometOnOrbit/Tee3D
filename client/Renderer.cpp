@@ -381,7 +381,7 @@ void Renderer::Shutdown()
 {
     ready = false;
     if(ctx) ctx->ClearState();
-    quad = {}; sphere = {}; drum = {}; stick = {}; block = {};
+    quad = {}; head = {}; sphere = {}; drum = {}; stick = {}; block = {};
     puff = {}; spike = {};
     chainLink = {}; hookTip = {}; landscape = {};
     font = {}; teeSkin = {}; gameAtlas = {}; emoteAtlas = {};

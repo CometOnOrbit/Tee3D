@@ -19,6 +19,71 @@ float App::PeerOpacity(const Bot &bot) const
     return t*t*(3-2*t);
 }
 
+Outfit App::BotOutfit(size_t index) const
+{
+    const int peer=bots[index].peerId;
+    if(peer>0 && peer<int(peerOutfits.size())) return peerOutfits[peer];
+    // Training dummies precede remote seats in snapshots.
+    return index<botOutfits.size() ? botOutfits[index] : Outfit{};
+}
+
+Outfit App::DefaultBot(size_t slot)
+{
+    switch(slot%4) {
+    case 0: return Outfit::Robo();
+    case 1: return {false,{2,7,0,1,2,2,0},{0xffb784,0xb53e35,0x281525,0xcc4037,0xe97030,0x413349,0x613030}};
+    case 2: return {false,{1,1,1,0,4,0,1},{0x83c580,0x374531,0x12282b,0x52716b,0x2a8576,0x83c580,0xddcd91}};
+    default: return {false,{0,9,0,0,0,0,0},{0xd79a73,0x396dc6,0x34282d,0xc94243,0x467abb,0xd79a73,0x384378}};
+    }
+}
+
+void App::SendOutfit()
+{
+    if(network.Connected()) network.Command("i skin1 "+outfit.Encode());
+}
+
+void App::ApplyOutfit(const Outfit &value)
+{
+    outfit=value;
+    if(!outfit.tee && outfit!=Outfit{} && outfit!=Outfit::Robo()) custom=outfit;
+    SendOutfit();
+}
+
+void App::SendPack(int equip)
+{
+    if(network.Connected())
+        network.Command("i kit1 "+module::Encode(blueprints)+" "+std::to_string(equip));
+}
+
+void App::EditPack(int index,int recipe,bool equip)
+{
+    if(index<0 || index>=int(blueprints.size()) || (recipe && !module::Valid(recipe))) return;
+    // Moving an existing blueprint swaps pockets instead of cloning its ammo.
+    if(recipe) {
+        auto old=std::find(blueprints.begin(),blueprints.end(),recipe);
+        if(old!=blueprints.end()) *old=blueprints[index];
+    }
+    blueprints[index]=recipe;
+    Install(blueprints);
+    if(recipe && equip) Select(recipe);
+    SendPack(recipe && equip ? index+1 : 0);
+    SavePack();
+}
+
+void App::OpenPack()
+{
+    SetPaused(true);
+    menu={};
+    menu.page=Menu::Backpack;
+    menu.angle=.27f;
+    const auto current=std::find(blueprints.begin(),blueprints.end(),weapon);
+    if(module::Valid(weapon) && current!=blueprints.end()) menu.pocket=int(current-blueprints.begin());
+    if(int id=blueprints[menu.pocket]) {
+        menu.frame=module::Frame(id);
+        menu.tip=module::Tip(id);
+    }
+}
+
 void App::UpdateCamera()
 {
     SyncCamera();
@@ -81,6 +146,26 @@ void App::UpdateInput(float dt)
     if(paused || inputFrame.keysPressed[VK_ESCAPE]) {
         UpdatePause();
         return;
+    }
+    if(inputFrame.keysPressed['I']) {
+        OpenPack();
+        return;
+    }
+    if(inputFrame.keysPressed[VK_F9]) {
+        SetPaused(true);
+        menu={};
+        menu.page=Menu::Armory;
+        menu.angle=.24f;
+        if(weapon>=ArcPistol && weapon<WeaponCount) menu.weapon=weapon;
+        return;
+    }
+    if(inputFrame.keysPressed[VK_F8]) {
+        const Outfit next=outfit==Outfit{} ? Outfit::Robo() :
+                          outfit==Outfit::Robo() ? Outfit::Tee() :
+                          outfit.tee ? custom : Outfit{};
+        ApplyOutfit(next);
+        SetMessage(outfit.tee ? "TEE" : outfit==Outfit::Robo() ? "NINSLASH ROBO" :
+                   outfit==Outfit{} ? "NINSLASH" : "CUSTOM");
     }
     if(inputFrame.keysPressed['M']) {
         muted=!muted;

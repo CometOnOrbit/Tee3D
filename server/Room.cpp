@@ -39,6 +39,7 @@ Bot Avatar(const Room::Seat &seat,int peer,bool local)
     b.pos=s.player;
     b.spawn=s.arena.spawn;
     b.velocity=s.velocity;
+    b.chill=s.chill;
     b.yaw=s.yaw;
     b.pitch=s.pitch;
     b.weapon=Weapon(s.weapon);
@@ -93,8 +94,10 @@ void Room::Load(ArenaId id,bool reset)
     for(int peer=1;peer<=MaxUsers;++peer) {
         if(!Present(peer)) continue;
         const bool observing=seats[peer].game.spectator;
+        const auto pack=seats[peer].game.pack;
         seats[peer]={};
         Join(peer);
+        seats[peer].game.Install(pack);
         if(observing) Observe(peer,true);
     }
 }
@@ -205,6 +208,7 @@ void Room::CommitView(int id)
         const Bot &b=s.bots[world.bots.size()+peer-1];
         target.player=b.pos;
         target.velocity=b.velocity;
+        target.chill=b.chill;
         target.grounded=b.velocity.y<=0 && target.arena.Grounded(b.pos);
         if(b.health>=target.health && b.armor>=target.armor) continue;
         target.hurtFlash=.18f;

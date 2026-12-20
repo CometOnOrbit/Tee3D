@@ -42,6 +42,30 @@ State Read(Controller &c,int id)
     return state;
 }
 
+void Outfits()
+{
+    Controller room(Verify);
+    int a=room.Join(),b=room.Join(),legacy=room.Join();
+    Outfit mixed=Outfit::Robo();
+    mixed.part[Topper]=14;
+    mixed.rgb[Feet]=0x010203;
+    const auto data=mixed.Encode();
+    Outfit check;
+    CHECK(Outfit::Decode(data,check) && check==mixed);
+    CHECK(!Outfit::Decode(data+"0",check));
+    CHECK(!Outfit::Decode("0ff"+data.substr(3),check));
+    room.Command(a,"i skin1 "+data);
+    room.Command(b,"i skin1 "+Outfit::Tee().Encode());
+    const auto roster="skins 1:"+data+" 2:"+Outfit::Tee().Encode();
+    CHECK(Read(room,a).notice==roster && Read(room,b).notice==roster);
+    CHECK(Read(room,legacy).notice.empty());
+    room.Command(b,"i skin1 bad");
+    CHECK(Read(room,a).notice.empty());
+    room.Leave(b);
+    CHECK(room.Join()==b);
+    CHECK(Read(room,a).notice=="skins 1:"+data);
+}
+
 void Advance(Controller &c,int ticks)
 {
     for(int i=0;i<ticks;++i) {
@@ -443,6 +467,50 @@ void PredictionAck()
     CHECK(Read(c,1).ack==4);
 }
 
+void ModuleNegotiation()
+{
+    Controller c(Verify);
+    CHECK(c.Join()==1 && c.Join()==2 && c.Join()==3);
+    const module::Pack slots{module::Recipe(3,0),module::Recipe(7,5)};
+    c.Command(1,"i kit1 "+module::Encode(slots)+" 1");
+    c.Command(2,"i arsenal1");
+    c.Command(3,"i kit1 000000000000 0");
+    c.Command(1,"i 512 0 0 -1 0 0 6.75");
+    c.Tick();
+    const auto current=Read(c,1);
+    CHECK(current.game.pack==slots && current.game.weapon==slots[0]);
+    CHECK(current.game.ammo[slots[0]]==MaxAmmo(slots[0])-1);
+    CHECK(Read(c,2).game.bots[4].weapon==Gun);
+    CHECK(Read(c,3).game.bots[4].weapon==slots[0]);
+    for(auto invalid:{"202000000000","990000000000","010000000000","aaaaaaaaaaaa","123"})
+        c.Command(1,"i kit1 "+std::string(invalid)+" 1");
+    CHECK(Read(c,1).game.pack==slots);
+    c.Command(1,"i 0 74 0 -1 0 0 6.75");
+    c.Tick();
+    CHECK(Read(c,1).game.weapon==slots[1]);
+    c.Command(1,"i kit1 000000000000 0");
+    CHECK(Read(c,1).game.weapon==Hammer);
+}
+
+void WeaponNegotiation()
+{
+    Controller c(Verify);
+    CHECK(c.Join()==1 && c.Join()==2);
+    c.Command(1,"i arsenal1");
+    c.Command(1,"rcon_auth unit-test");
+    c.Command(1,"give all");
+    c.Command(1,"i 512 7 0 -1 0 0 6.75");
+    c.Tick();
+    const auto expanded=Read(c,1),legacy=Read(c,2);
+    CHECK(expanded.game.arsenal && expanded.game.weapon==Bazooka && expanded.game.ammo[Bazooka]==9);
+    CHECK(!legacy.game.arsenal && !legacy.game.Owns(Bazooka));
+    CHECK(legacy.game.bots[4].weapon==Gun);
+    CHECK(expanded.game.pickups.size()==legacy.game.pickups.size()+WeaponCount-ArcPistol);
+    c.Command(1,"i 0 20 0 -1 0 0 6.75");
+    c.Tick();
+    CHECK(Read(c,1).game.weapon==Claw);
+}
+
 void ControlsAndLimits()
 {
     Controller c(Verify);
@@ -477,6 +545,7 @@ void ControlsAndLimits()
 
 int main()
 {
+    Outfits();
     Privileges();
     Names();
     Ballots();
@@ -488,6 +557,8 @@ int main()
     RoomTuning();
     PredictionAck();
     DeltaFrames();
+    ModuleNegotiation();
+    WeaponNegotiation();
     ControlsAndLimits();
     std::puts("Room controller checks passed");
 }

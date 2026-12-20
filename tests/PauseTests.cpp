@@ -13,6 +13,18 @@ namespace {
     std::fprintf(stderr,"line %d: %s\n",__LINE__,#condition); std::exit(1); \
 } } while(false)
 
+void CharacterCycle()
+{
+    tee::App app;
+    app.InitWorld();
+    CHECK(app.outfit==tee::Outfit{});
+    for(auto model : {tee::Outfit::Robo(),tee::Outfit::Tee(),tee::Outfit{}}) {
+        app.inputFrame.keysPressed[VK_F8]=true;
+        app.UpdateInput(.008f);
+        CHECK(app.outfit==model);
+    }
+}
+
 void FrozenScene()
 {
     tee::App app;
@@ -172,8 +184,30 @@ void MenuActions()
         app.inputFrame.cursorY=y;
         app.UpdateInput(.01f);
     };
+    click(900,169);
+    CHECK(app.menu.page==tee::Menu::Armory);
+    click(900,250);
+    CHECK(app.menu.weapon==tee::Chainsaw && !app.Owns(tee::Chainsaw));
+    click(1180,570);
+    CHECK(!app.paused && app.weapon==tee::Chainsaw && app.ammo[tee::Chainsaw]==-1);
+    app.inputFrame.keysPressed[VK_F9]=true;
+    app.UpdateInput(.01f);
+    CHECK(app.paused && app.menu.page==tee::Menu::Armory);
+    click(1220,71);
+    CHECK(app.menu.page==tee::Menu::Wardrobe);
+    click(950,192); // topper
+    click(1140,279); // horns
+    CHECK(app.menu.draft.part[tee::Topper]==7 && app.outfit==tee::Outfit{});
+    click(885,438); // red slider
+    CHECK((app.menu.draft.rgb[tee::Topper]>>16)<2);
+    click(885,579);
+    CHECK(app.menu.draft==app.outfit);
     click(685,71);
     CHECK(app.menu.page==tee::Menu::Players);
+    click(900,262);
+    CHECK(app.menu.page==tee::Menu::Wardrobe && app.menu.botSlot==0);
+    CHECK(app.menu.draft==app.BotOutfit(0));
+    click(685,71);
     click(868,71);
     CHECK(app.menu.page==tee::Menu::Server);
     click(1420,71);
@@ -291,6 +325,7 @@ void RosterChanges()
 
 int main()
 {
+    CharacterCycle();
     FrozenScene();
     PointerMenu();
     AddressInput();

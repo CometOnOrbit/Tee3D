@@ -27,6 +27,14 @@ struct App : Simulation {
     Chat chat;
     Profile profile;
     std::array<std::string,9> peerNames;
+    Outfit outfit,custom;
+    static Outfit DefaultBot(size_t slot);
+    std::array<Outfit,4> botOutfits{DefaultBot(0),DefaultBot(1),DefaultBot(2),DefaultBot(3)};
+    void SaveOutfits() const;
+    std::array<Outfit,9> peerOutfits{};
+    Outfit BotOutfit(size_t index) const;
+    void ApplyOutfit(const Outfit &value);
+    void SendOutfit();
     void SendName();
     void ReceiveNames(std::string_view names);
     std::string PeerName(int id) const;
@@ -40,6 +48,11 @@ struct App : Simulation {
     bool FollowCamera();
     bool localAdmin{};
     int pendingSlot{};
+    module::Pack blueprints{};
+    void SavePack() const;
+    void SendPack(int equip=0);
+    void EditPack(int index,int recipe,bool equip);
+    void OpenPack();
     void PlaySounds();
     std::unique_ptr<Simulation> offline;
     bool ConnectRoom() { return ConnectRoom(network.Address()); }
