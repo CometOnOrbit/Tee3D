@@ -3,6 +3,26 @@
 
 namespace tee {
 
+Simulation::Contact Simulation::HookTrace(V3 origin,V3 direction,float length) const
+{
+    if(rules.playerHooking) return Trace(origin,direction,length);
+    Contact result{length};
+    result.floor=arena.Cast(origin,direction,result.distance,result.normal);
+    return result;
+}
+
+Simulation::HookHint Simulation::HookTarget() const
+{
+    if(spectator || respawn || rules.hookLength<=0 || rules.hookSpeed<=0) return HookHint::None;
+    if(hook.Attached()) return hook.anchor>=0 ? HookHint::Character : HookHint::Terrain;
+    if(hook.stage!=HookLine::Stage::Idle) return HookHint::None;
+    const float reach=rules.hookLength*tuning::UnitsPerPixel;
+    const auto hit=HookTrace(player+BodyOffset,WorldAim(),std::max(160.f,reach));
+    if(!hit.floor && hit.bot<0) return HookHint::None;
+    if(hit.distance>reach) return HookHint::Far;
+    return hit.bot>=0 ? HookHint::Character : HookHint::Terrain;
+}
+
 void Simulation::UpdateHook(float dt)
 {
     const float reach=rules.hookLength*tuning::UnitsPerPixel;
@@ -38,9 +58,7 @@ void Simulation::UpdateHook(float dt)
     if(hook.stage==Stage::Flying) {
         if(hook.travel>=reach) { hook.Release(); return; }
         const float step = std::min(reach-hook.travel,outwardSpeed*dt);
-        Contact hit{step};
-        if(rules.playerHooking) hit=Trace(hook.point,hook.direction,step);
-        else hit.floor=arena.Cast(hook.point,hook.direction,hit.distance,hit.normal);
+        const auto hit=HookTrace(hook.point,hook.direction,step);
         hook.point += hook.direction*hit.distance;
         hook.travel += hit.distance;
         if(hit.bot>=0 || hit.floor) {

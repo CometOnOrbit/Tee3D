@@ -22,6 +22,116 @@ void Tap(Simulation& s, int key)
     s.inputFrame.keysPressed[key] = false;
 }
 
+void SoloMatches()
+{
+    for(int seed:{1,314159,764159,123456,987654,550000}) {
+        Simulation s;
+        s.InitWorld(ArenaId(seed));
+        s.aiLevel=2;
+        int attacks=0,jumps=0;
+        for(int i=0;i<600;i++) {
+            s.Step(.02f);
+            for(auto &b:s.bots) {
+                if(b.velocity.y>5) jumps++;
+                CHECK(std::isfinite(b.pos.x+b.pos.y+b.pos.z));
+            }
+            for(auto &event:s.sounds) if(event.cue==Cue::Pop) attacks++;
+        }
+        CHECK(attacks>0 && jumps>0);
+    }
+}
+
+void DevicesAndAI()
+{
+    Simulation s;
+    auto start=[&](Device kind,float phase=0) {
+        s.InitWorld();
+        s.bots.clear();
+        s.pickups.clear();
+        s.arena.devices={{kind,{},3,phase,1}};
+    };
+    start(Device::Acid);
+    s.Step(.02f);
+    CHECK(s.health==8);
+    for(int i=0;i<20;i++) s.Step(.02f);
+    CHECK(s.health==6);
+    s.inputFrame.keysPressed[VK_SPACE]=true;
+    for(int i=0;i<20;i++) s.Step(.02f);
+    CHECK(s.health==6);
+    start(Device::Laser,3.5f);
+    s.Step(.02f);
+    CHECK(s.health==10 && s.arena.devices[0].Warning(s.time));
+    for(int i=0;i<26;i++) s.Step(.02f);
+    CHECK(s.respawn>0);
+    start(Device::Flame);
+    s.Step(.02f);
+    CHECK(s.health==7);
+    start(Device::Saw);
+    s.spectator=true;
+    s.bots.emplace_back();
+    s.Step(.02f);
+    CHECK(!s.bots[0].alive && s.health==10 && s.kills==0 && !s.hitConfirm);
+    start(Device::Belt);
+    Simulation predicted=s;
+    for(int i=0;i<10;i++) {
+        s.Step(.02f);
+        predicted.PredictMovement(.02f);
+    }
+    CHECK(std::abs(s.player.z-2)<.01f && Len(predicted.player-s.player)<.01f);
+    s.inputFrame.keysPressed[VK_SPACE]=true;
+    s.Step(.02f);
+    CHECK(std::abs(s.player.z-2)<.01f);
+
+    s.InitWorld();
+    s.aiLevel=2;
+    s.bots.resize(1);
+    s.bots[0].pos={0,0,-18};
+    for(int i=0;i<300;i++) s.Step(.02f);
+    CHECK(s.bots[0].pos.z>-16 && s.health<10);
+    s.InitWorld();
+    s.aiLevel=3;
+    s.bots.resize(1);
+    s.arena.id=ArenaId::DM1;
+    s.arena.solids={{{-30,-1,-30},{30,0,30}},{{-30,0,-6},{30,20,-5}}};
+    for(int i=0;i<250;i++) s.Step(.02f);
+    CHECK(s.health==10 && s.shots.empty());
+}
+
+void HookHints()
+{
+    Simulation s;
+    s.InitWorld();
+    using Hint=Simulation::HookHint;
+    CHECK(s.HookTarget()==Hint::Character);
+    s.inputFrame.mouseDown[1]=true;
+    for(int i=0;i<10;i++) s.Step(.01f);
+    CHECK(s.hook.Attached() && s.hook.anchor==0);
+    s.InitWorld();
+    s.rules.playerHooking=0;
+    s.aimPoint={0,1, -10};
+    CHECK(s.HookTarget()!=Hint::Character);
+    s.aimPoint={0,0,-20};
+    CHECK(s.HookTarget()==Hint::Far);
+    s.aimPoint={0,0,-8};
+    CHECK(s.HookTarget()==Hint::Terrain);
+    const float edge=std::sqrt(std::pow(s.rules.hookLength*tuning::UnitsPerPixel,2.f)-
+                               s.BodyOffset.y*s.BodyOffset.y);
+    s.aimPoint={0,0,-edge+.01f};
+    CHECK(s.HookTarget()==Hint::Terrain);
+    s.aimPoint={0,0,-edge-.01f};
+    CHECK(s.HookTarget()==Hint::Far);
+    s.aimPoint={0,20,0};
+    CHECK(s.HookTarget()==Hint::None);
+    s.arena.id=ArenaId::DM1;
+    s.arena.solids={{{-4,0,-5},{4,5,-4}}};
+    s.rules.playerHooking=1;
+    s.aimPoint={0,1,-10};
+    CHECK(s.HookTarget()==Hint::Terrain);
+    s.inputFrame.mouseDown[1]=true;
+    for(int i=0;i<6;i++) s.Step(.01f);
+    CHECK(s.hook.Attached() && s.hook.anchor<0);
+}
+
 void CameraAndControls()
 {
     Simulation s;
@@ -549,6 +659,9 @@ void CloseRangeAndPickups()
 
 int main()
 {
+    HookHints();
+    SoloMatches();
+    DevicesAndAI();
     CameraAndControls();
     AlternateViews();
     VerticalContacts();

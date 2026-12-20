@@ -32,14 +32,17 @@ void Simulation::Select(int w)
     attackAge = 100;
 }
 
-void Simulation::HitBot(int index, float damage, V3 point)
+void Simulation::HitBot(int index, float damage, V3 point, bool environmental)
 {
     Bot& bot = bots[index];
     if(!bot.alive)
         return;
     const bool newHit=bot.hitFlash<.095f;
-    hitConfirm = bot.hitFlash = .15f;
-    Sound(damage>=3 ? Cue::HitStrong : Cue::HitWeak,player+BodyOffset,.42f);
+    bot.hitFlash=.15f;
+    if(!environmental) {
+        hitConfirm=.15f;
+        Sound(damage>=3 ? Cue::HitStrong : Cue::HitWeak,player+BodyOffset,.42f);
+    }
     ApplyDamage(bot.health,bot.armor,damage);
     if(bot.health > 0)
     {
@@ -53,9 +56,11 @@ void Simulation::HitBot(int index, float damage, V3 point)
     bot.respawn = 3;
     if(hook.anchor == index)
         hook.Release();
-    ++kills;
     effects.push_back({EffectKind::Frag, bot.pos + BodyOffset, 0, bot.color});
-    SetMessage("FRAG");
+    if(!environmental) {
+        ++kills;
+        SetMessage("FRAG");
+    }
 }
 
 void Simulation::TakeDamage(float amount)
@@ -320,6 +325,21 @@ void Simulation::UpdateProjectiles(float dt)
             if(travel > .00001f)
             {
                 const V3 dir = movement / travel;
+                // Negative owners are offline opponent shots. Sweep against
+                // the player up to the first wall, never through a platform.
+                if(p.owner<0) {
+                    float distance=travel;
+                    V3 normal{};
+                    const bool wall=arena.Cast(p.pos,dir,distance,normal);
+                    const V3 target=player+BodyOffset-p.pos;
+                    const V3 nearest=dir*std::clamp(Dot(target,dir),0.f,distance);
+                    if(!spectator && !respawn && LenSq(target-nearest)<=BodyRadius*BodyRadius) {
+                        TakeDamage(1);
+                        p.life=p.fuse;
+                    } else if(wall) p.life=p.fuse;
+                    p.pos+=dir*distance;
+                    continue;
+                }
                 const Contact hit = Trace(p.pos,dir,travel,p.pierced);
                 p.pos += dir * hit.distance;
                 if(hit.bot >= 0 || hit.floor)

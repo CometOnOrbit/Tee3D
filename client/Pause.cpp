@@ -220,8 +220,17 @@ class PauseMenu {
                     if(random) app.RollMap();
                     else app.startMap=app.randomMap;
                 }
-                if(Tile({0,401,420,52},app.trainingBots ? "训练机器人         开启" : "训练机器人         关闭"))
+                if(Tile({0,401,222,52},app.trainingBots ? "机器人   开启" : "机器人   关闭"))
                     app.trainingBots=!app.trainingBots;
+                constexpr const char *levels[]={"固定靶","AI   简单","AI   普通","AI   困难"};
+                if(Tile({235,401,185,52},levels[app.difficulty])) {
+                    app.difficulty=(app.difficulty+1)%4;
+                    app.trainingBots=true;
+                }
+                if(random) {
+                    Fill({531,631,576,46},shade,10);
+                    Text({531,631,576,46},"绿池腐蚀    /    蓝箭头传送    /    红灯喷火或激光    /    避开锯刃",19);
+                }
                 if(Tile({0,467,420,52},app.allWeapons ? "出生装备         全部武器" : "出生装备         标准装备"))
                     app.allWeapons=!app.allWeapons;
                 if(Tile({0,565,420,65},"进入游戏",true,28) || enter) app.PlayLocal(false);
@@ -249,7 +258,7 @@ class PauseMenu {
             if(Tile({313,291,215,52},"取消")) app.SetPaused(false);
             if((Tile({568,291,215,52},"退出游戏",true) || enter) && app.hwnd) PostMessageW(app.hwnd,WM_CLOSE,0,0);
         } else if(menu.page==Menu::Guide) {
-            Fill({147,65,802,488},shade,16);
+            Fill({147,65,802,530},shade,16);
             Text({147,89,802,62},"操作指南",34);
             constexpr const char *keys[]={"W A S D","空格","鼠标左键 / 右键","滚轮","I  /  F9","F5  /  F6  /  F7","Tab  /  Esc","T"};
             constexpr const char *tips[]={"移动","跳跃，空中再按一次二段跳","使用武器 / 发射钩索","切换武器","打开背包 / 武器库","切换视角","查看战况 / 暂停菜单","联机聊天"};
@@ -257,6 +266,7 @@ class PauseMenu {
                 Text({197,157+i*46.f,235,42},keys[i],22,mint,0);
                 Text({480,157+i*46.f,454,42},tips[i],22,white,0);
             }
+            Text({147,533,802,40},"钩索准星    绿色可钩地形    蓝色可钩角色    橙色超距    白色无目标",21,mint);
         } else if(menu.page==Menu::Settings) Settings();
         else if(menu.page==Menu::Wardrobe) Wardrobe();
         else if(menu.page==Menu::Armory) Armory();

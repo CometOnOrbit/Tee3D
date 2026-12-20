@@ -269,7 +269,18 @@ void App::DrawHUD()
     if(!spectator && frontView) {
         constexpr auto label="正面视角  ·  F7 返回";
         r.Label((width-r.MeasureText(label,19*s))*.5f,49*s,19*s,label,white,1.2f*s);
-    } else if(!spectator) Icon(r, SightFor(weapon).cursor, width * .5f, height * .5f, diameter, diameter, tint);
+    } else if(!spectator) {
+        constexpr float nearColor[]={.31f,1,.66f,1}, peerColor[]={.27f,.84f,1,1}, farColor[]={1,.68f,.31f,1};
+        const auto hint=HookTarget();
+        const float *color=hint==HookHint::Terrain ? nearColor : hint==HookHint::Character ? peerColor :
+                           hint==HookHint::Far ? farColor : white;
+        Icon(r,SightFor(weapon).cursor,width*.5f,height*.5f,diameter,diameter,hit>0 ? tint : color);
+        if(hint!=HookHint::None) {
+            const float x=width*.5f,y=height*.5f+diameter*.57f;
+            r.RoundRect(x-8*s,y-1*s,16*s,5*s,2.5f*s,ink);
+            r.RoundRect(x-7*s,y,14*s,3*s,1.5f*s,color);
+        }
+    }
     else if(watch && watch->alive && followOrbit!=3) Icon(r,SightFor(watch->weapon).cursor,width*.5f,height*.5f,diameter,diameter,tint);
     else if(!watch && !chat.open) {
         r.RoundRect(width*.5f-4*s,height*.5f-4*s,8*s,8*s,4*s,ink);

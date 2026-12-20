@@ -23,8 +23,7 @@ struct HookLine {
     }
 };
 
-// Targets have no input, AI, or home-seeking behaviour. Their position
-// changes only in response to outside forces, never of their own accord.
+// Offline AI steering is separate from impulses and remote avatar state.
 struct Bot {
     V3 pos{};
     float yaw{};
@@ -42,7 +41,9 @@ struct Bot {
     float armor{}; // Authority-only proxy state, not part of the snapshot.
     bool doubleJump{true};
     bool typing{};
-    float chill{};
+    float chill{}, hazardDelay{};
+    V3 steering{};
+    float thinkDelay{}, fireDelay{}, jumpDelay{};
 };
 
 struct Tracer {

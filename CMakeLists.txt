@@ -12,6 +12,7 @@ endif()
 add_library(tee_simulation STATIC
     shared/Arena.cpp
     shared/MapGenerator.cpp
+    shared/Mechanisms.cpp
     shared/Terrain.cpp
     shared/Tuning.cpp
     shared/Camera.cpp
@@ -19,6 +20,7 @@ add_library(tee_simulation STATIC
     shared/Impacts.cpp
     shared/TargetPhysics.cpp
     shared/Movement.cpp
+    shared/BotAI.cpp
     shared/Motion.cpp
     shared/PlayerText.cpp
     shared/Simulation.cpp
@@ -117,6 +119,7 @@ add_executable(tee3d WIN32
     "${CMAKE_CURRENT_BINARY_DIR}/generated/Version.rc"
     client/main.cpp
     client/Landscape.cpp
+    client/Mechanisms.cpp
     client/Scene.cpp
     client/TeeRenderer.cpp
     client/Props.cpp

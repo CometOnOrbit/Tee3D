@@ -83,6 +83,9 @@ struct Simulation {
     V3 CameraUp() const;
     void ReadControls();
     void Step(float dt);
+    enum class HookHint { None, Far, Terrain, Character };
+    HookHint HookTarget() const;
+    int aiLevel{};
     void PredictMovement(float dt);
     void MoveSpectator(float dt);
     void SyncCamera();
@@ -112,19 +115,22 @@ private:
     };
 
     int wheelRemainder{};
-    float recharge{};
+    float recharge{}, hazardDelay{};
     void Sound(Cue cue,V3 point,float gain=1.f);
 
     float CameraRise() const;
     void Reframe(int mode,float distance);
     Contact Trace(V3 origin, V3 dir, float limit, int ignore=-1) const;
-    void MovePlayer(float dt);
+    Contact HookTrace(V3 origin,V3 direction,float length) const;
+    void ThinkBots(float dt);
+    void MovePlayer(float dt,bool predict=false);
+    void CheckDevices(float dt,float clock);
     void MoveTargets(float dt);
     void ResolveBodies();
     void UpdateHook(float dt);
     void UpdatePickups(float dt);
     void UpdateTimers(float dt);
-    void HitBot(int index, float damage, V3 point);
+    void HitBot(int index, float damage, V3 point, bool environmental=false);
     void TakeDamage(float amount);
     void CastBeam(V3 origin, V3 direction, float remaining, bool allowBounce, float age = 0);
     void UpdateBeams(float dt);

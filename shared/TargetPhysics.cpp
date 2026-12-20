@@ -52,8 +52,18 @@ void Simulation::MoveTargets(float dt)
         const bool tethered=(hook.Attached() && hook.anchor==int(i)) ||
                             (i<32 && (heldTargets & (1u<<i)));
         const bool onPlate=b.velocity.y<=0 && arena.Grounded(b.pos);
-        if(onPlate && LenSq(b.velocity)==0) continue;
-        const float damping=tethered ? 1.f : rules.Retention(onPlate,dt);
+        if(aiLevel && !tethered) {
+            const float control=std::min(1.f,dt*(onPlate ? 23.f : 4.f));
+            const V3 wish=b.steering*(b.chill>0 ? .3f : 1.f);
+            b.velocity.x+=(wish.x-b.velocity.x)*control;
+            b.velocity.z+=(wish.z-b.velocity.z)*control;
+            b.stride=std::fmod(b.stride+std::hypot(b.velocity.x,b.velocity.z)*dt*1.45f,2*PI);
+        }
+        if(onPlate) {
+            b.pos.z+=arena.BeltSpeed(b.pos)*dt;
+            if(LenSq(b.velocity)==0) continue;
+        }
+        const float damping=tethered || aiLevel ? 1.f : rules.Retention(onPlate,dt);
         b.velocity.x*=damping;
         b.velocity.z*=damping;
         if(!onPlate) b.velocity.y-=rules.gravity*tuning::AccelUnit*dt;

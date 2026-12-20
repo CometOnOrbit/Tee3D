@@ -196,6 +196,14 @@ struct Landscape {
         return Mix(sun,Color::Hex(0x528d37),shade);
     }
 
+    bool OnDevice(V3 point) const
+    {
+        return std::any_of(arena.devices.begin(),arena.devices.end(),[&](const Mechanism &d){
+            const V3 v=point-d.at;
+            return std::abs(v.y)<.4f && std::abs(v.x)<1.85f && std::abs(v.z)<d.halfLength+.6f;
+        });
+    }
+
     void Meadow(V3 p, float x, float z)
     {
         int nx=int(std::ceil(x)), nz=int(std::ceil(z));
@@ -214,6 +222,7 @@ struct Landscape {
         }
         for(int i=0; i<int(x*z*.09f); ++i) {
             V3 q=p+V3{x*Random(.05f,.95f),0,z*Random(.05f,.95f)};
+            if(OnDevice(q)) continue;
             Tuft(q,Random(.1f,.25f));
             if(Random(0,1)>.86f)
                 Flower(q,Color::Hex(i%2 ? 0xfff9e3 : 0xff7451));
@@ -381,9 +390,11 @@ struct Landscape {
                 const V3 size=box.high-box.low;
                 if(box.high.y<=0 || size.x<8 || size.z<8) continue;
                 const V3 corner{box.low.x+1,box.high.y,box.low.z+1};
-                if(Random(0,1)<.46f) Tree(corner,.68f,-Z);
-                else Crown(corner,.56f,Color::Hex(0x87bf39));
-                Flower(box.high-X-Z,Color::Hex(0xff7451));
+                if(!OnDevice(corner)) {
+                    if(Random(0,1)<.46f) Tree(corner,.68f,-Z);
+                    else Crown(corner,.56f,Color::Hex(0x87bf39));
+                }
+                if(!OnDevice(box.high-X-Z)) Flower(box.high-X-Z,Color::Hex(0xff7451));
             }
         } else Garden();
         for(size_t i=0; i<arena.solids.size(); ++i)

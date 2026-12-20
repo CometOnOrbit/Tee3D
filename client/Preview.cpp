@@ -374,6 +374,28 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     CAPTURE(shot("mirrored.png"));
     app.PlayLocal(false);
     CAPTURE(shot("generated-play.png"));
+    for(auto &d:app.arena.devices) {
+        if(d.at.x>0) continue;
+        app.time=4.55f-d.phase;
+        app.r.View(d.at+V3{5.3f,4.3f,5.3f},d.at+V3{0,.5f,0});
+        const auto file="device-"+std::to_string(int(d.kind))+".png";
+        CAPTURE(shot(file.c_str(),false));
+    }
+    app.InitWorld();
+    app.UpdateCamera();
+    CAPTURE(shot("hook-target.png"));
+    app.pitch=-.54f;
+    app.UpdateCamera();
+    CAPTURE(shot("hook-ground.png"));
+    app.pitch=-.085f;
+    app.yaw=1.45f;
+    app.UpdateCamera();
+    CAPTURE(shot("hook-far.png"));
+    app.InitWorld();
+    app.aiLevel=2;
+    for(int i=0;i<120;i++) app.Step(.02f);
+    app.UpdateCamera();
+    CAPTURE(shot("ai-play.png"));
     app.EnterHome(true);
     app.menu.page=Menu::Online;
     CAPTURE(shot("online.png"));

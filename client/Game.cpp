@@ -134,6 +134,7 @@ void App::PlayLocal(bool resume)
         if(allWeapons) GrantAll();
         if(Owns(selected)) Select(selected);
         if(!trainingBots) bots.clear();
+        else aiLevel=difficulty;
         sensitivity=sens;
         ChangeView(false,zoom);
         SetViewMode(mode);

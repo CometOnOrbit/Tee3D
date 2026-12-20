@@ -72,6 +72,7 @@ struct App : Simulation {
     void SaveSettings() const;
     bool paused{}, muted{};
     bool home{}, canResume{}, trainingBots{true}, allWeapons{};
+    int difficulty{2};
     float homeTime{};
     ArenaId randomMap{ArenaId(314159)};
     void RollMap();

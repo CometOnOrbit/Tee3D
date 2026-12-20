@@ -35,13 +35,13 @@ void Simulation::PredictMovement(float dt)
     advanceWorld=false;
     if(inputFrame.mousePressed[1] && hook.stage==HookLine::Stage::Returning) hook={};
     if(inputFrame.mouseDown[1] && !hook.Visible()) SyncCamera();
-    MovePlayer(dt);
+    MovePlayer(dt,true);
     advanceWorld=advance;
     bots=std::move(targets);
     sounds=std::move(events);
 }
 
-void Simulation::MovePlayer(float dt)
+void Simulation::MovePlayer(float dt,bool predict)
 {
     if(inputFrame.keysPressed[VK_SPACE] && (grounded || doubleJump)) {
         Sound(grounded ? Cue::Jump : Cue::AirJump,player+BodyOffset,.75f);
@@ -58,6 +58,12 @@ void Simulation::MovePlayer(float dt)
     const int steps = std::max(1,int(std::ceil(dt*200)));
     const float step = dt/steps;
     for(int i=0;i<steps;++i) {
+        if(respawn>0) {
+            MoveTargets(step);
+            ResolveBodies();
+            CheckDevices(step,time-dt+(i+1)*step);
+            continue;
+        }
         Accelerate(velocity,wish,grounded,step,rules);
         if(chill>0) {
             const float drag=std::exp(-18.f*step);
@@ -68,8 +74,10 @@ void Simulation::MovePlayer(float dt)
         UpdateHook(step);
         MoveTargets(step);
         const bool landing=!grounded && velocity.y<-4;
+        if(grounded && velocity.y<=0) player.z+=arena.BeltSpeed(player)*step;
         player += tuning::Displacement(velocity,step);
         ResolveBodies();
+        if(!predict) CheckDevices(step,time-dt+(i+1)*step);
         if(landing && grounded) Sound(Cue::Land,player,.52f);
     }
     if(grounded)

@@ -80,13 +80,16 @@ void HomeFlow()
     click(926,67);
     CHECK(int(app.startMap)==764159);
     click(230,336);
+    CHECK(app.difficulty==2);
+    click(416,421);
+    CHECK(app.trainingBots && app.difficulty==3);
     click(230,421);
     click(230,481);
     CHECK(app.startMap==tee::ArenaId::Baseplate && app.arena.id==tee::ArenaId::DM1);
     CHECK(app.time==0 && !app.trainingBots && app.allWeapons);
     click(233,594);
     CHECK(!app.home && !app.paused && app.arena.id==tee::ArenaId::Baseplate);
-    CHECK(app.bots.empty() && app.Owns(tee::Grenade) && app.shots.empty());
+    CHECK(!app.aiLevel && app.bots.empty() && app.Owns(tee::Grenade) && app.shots.empty());
     app.kills=7;
     key(VK_ESCAPE);
     click(640,310);

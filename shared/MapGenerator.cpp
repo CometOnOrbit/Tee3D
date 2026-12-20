@@ -103,6 +103,28 @@ void Arena::Generate(std::vector<Bot> &bots,std::vector<Pickup> &pickups)
         pickups.push_back({Gun,p+V3{0,0,2.5f},0,true,room.bonus});
         if(!room.pillar) pickups.push_back({room.weapon,{p.x,0,p.z}});
     }
+    // Shuffle only after geometry and loot are final, so adding devices
+    // does not change existing seeds. Keep a clear lane through each center.
+    auto populate=[&](bool right) {
+        std::array<Device,6> types{Device::Acid,Device::Saw,Device::Laser,
+                                   Device::Flame,Device::Belt,Device::Belt};
+        for(int i=5;i>0;--i) std::swap(types[i],types[rng.Pick(i+1)]);
+        int index=0;
+        for(int left:{0,1,5,6,10,11}) {
+            const Room &room=rooms[right ? Reflect(left) : left];
+            const float side=rng.Pick(2) ? 1.f : -1.f;
+            V3 p=room.center+V3{side*(room.rx-1.55f),0,0};
+            Mechanism device{types[index++],p,room.rz-1.5f,rng.Pick(16)*.25f,rng.Pick(2) ? 1.f : -1.f};
+            devices.push_back(device);
+            if(mirror) {
+                device.at.x=-device.at.x;
+                devices.push_back(device);
+            }
+        }
+    };
+    populate(false);
+    if(!mirror) populate(true);
+
     constexpr int seats[]={10,14,0,4,6,8,11,13};
     for(size_t i=0;i<landings.size();++i) landings[i]=rooms[seats[i]].center;
     spawn=landings[0];

@@ -65,6 +65,7 @@ void App::DrawHome()
         r.proj.m[2][0]=.36f;
         r.DrawBackdrop(plate);
         DrawLandscape(r,preview);
+        DrawDevices(r,preview.arena,homeTime);
         DrawPickups(r,preview);
         if(trainingBots) for(size_t i=0;i<preview.bots.size();++i) {
             Actor a{};
@@ -108,6 +109,7 @@ void App::DrawScene(bool hud)
     r.DrawBackdrop(plate);
     if(plate) r.Mark(Decal::Spawn,{0,.004f,0},{4.1f,0,0},{0,0,-4.1f},Color::Hex(0xe0e7f3,.88f));
     else DrawLandscape(r,*this);
+    DrawDevices(r,arena,time);
     DrawShadows(r,*this);
     DrawPickups(r,*this);
 

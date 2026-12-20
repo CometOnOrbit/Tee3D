@@ -17,6 +17,19 @@ void Advance(Room &room,int count)
     for(int i=0;i<count;++i) room.Tick();
 }
 
+void HazardAuthority()
+{
+    Room room;
+    room.Load(ArenaId(764159),true);
+    for(int i=1;i<=8;i++) room.Join(i);
+    for(int id:{1,8}) {
+        auto &s=room.seats[id].game;
+        for(const auto &d:s.arena.devices) if(d.kind==Device::Acid && (d.at.x>0)==(id==1)) s.player=d.at;
+    }
+    Advance(room,3);
+    for(int id:{1,8}) CHECK(room.seats[id].game.health==8);
+}
+
 void Roster()
 {
     Room room;
@@ -193,6 +206,7 @@ void NetworkFrames()
 
 int main()
 {
+    HazardAuthority();
     Roster();
     SharedClock();
     RemoteDamage();

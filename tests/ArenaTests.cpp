@@ -37,6 +37,28 @@ void GeneratedLayouts()
         copy.InitWorld(id);
         const auto &a=s.arena;
         const auto &blocks=a.solids;
+        CHECK(a.devices.size()==12 && copy.arena.devices.size()==a.devices.size());
+        std::array<int,5> counts{};
+        for(size_t j=0;j<a.devices.size();++j) {
+            const auto &d=a.devices[j];
+            const auto &other=copy.arena.devices[j];
+            CHECK(d.kind==other.kind && !Len(d.at-other.at) && d.phase==other.phase);
+            ++counts[int(d.kind)];
+            if(Mirrored(id)) {
+                const auto &pair=a.devices[j^1];
+                CHECK(pair.kind==d.kind && pair.phase==d.phase && pair.at.x==-d.at.x &&
+                      pair.at.z==d.at.z && pair.at.y==d.at.y && pair.direction==d.direction);
+            }
+            for(float sign:{-1.f,1.f}) CHECK(a.Grounded(d.at+V3{0,0,sign*d.halfLength}));
+            auto safe=[&](V3 p){
+                const V3 delta=p-d.at;
+                CHECK(std::abs(delta.y)>3 || std::abs(delta.x)>2 || std::abs(delta.z)>d.halfLength+1);
+            };
+            for(auto p:a.landings) safe(p);
+            for(auto &bot:s.bots) safe(bot.pos);
+            for(auto &item:s.pickups) safe(item.pos);
+        }
+        for(int n:counts) CHECK(n>=2);
         CHECK(blocks.size()==copy.arena.solids.size() && blocks.size()>=30);
         CHECK(s.bots.size()==4 && s.pickups.size()<=64 && s.pickups.size()>=30);
         for(V3 p:a.landings) CheckPlacement(a,p,Simulation::BodyRadius,Height);

@@ -79,7 +79,7 @@ void Simulation::SpawnPlayer()
     player=arena.spawn;
     velocity={};
     health = 10;
-    chill = armor = respawn = stride = fireCooldown = recharge = 0;
+    hazardDelay = chill = armor = respawn = stride = fireCooldown = recharge = 0;
     attackAge = 100;
     hammerFromLeft = false;
     weapon = Hammer;
@@ -148,6 +148,9 @@ void Simulation::UpdateBots(float dt)
             bot.alive = true;
             bot.pos = bot.spawn;
             bot.velocity = {};
+            bot.hazardDelay=bot.thinkDelay=bot.jumpDelay=0;
+            bot.fireDelay=1;
+            bot.steering={};
             bot.health = 10;
             bot.spawnFlash = .4f;
             effects.push_back({EffectKind::Spawn, bot.pos + BodyOffset, 0, bot.color});
@@ -224,7 +227,10 @@ void Simulation::Step(float dt)
     const float carry=weapon==Gun && inputFrame.mouseDown[0] && !inputFrame.mousePressed[0] &&
         fireCooldown>0 ? std::max(0.f,dt-fireCooldown) : 0.f;
     UpdateTimers(dt);
-    if(advanceWorld) UpdateBots(dt);
+    if(advanceWorld) {
+        UpdateBots(dt);
+        if(aiLevel) ThinkBots(dt);
+    }
     UpdateProjectiles(dt);
     if(!respawn && !spectator)
     {
@@ -240,6 +246,7 @@ void Simulation::Step(float dt)
         for(int i=0;i<steps;++i) {
             MoveTargets(dt/steps);
             ResolveBodies();
+            CheckDevices(dt/steps,time-dt+(i+1)*(dt/steps));
         }
     }
     UpdatePickups(dt);

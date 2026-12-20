@@ -41,12 +41,15 @@ void App::ChangeMap(ArenaId id)
     // or turn observers back into active players.
     const bool watching=spectator;
     const int mode=ViewMode();
+    const int previousAI=aiLevel;
     const auto previousRules=rules;
     const float sens=sensitivity,zoom=cameraDistance;
     const auto roster=std::move(bots);
     InitWorld(id);
     Install(blueprints);
     rules=previousRules;
+    aiLevel=previousAI;
+    if(!network.Connected() && !trainingBots) bots.clear();
     for(size_t i=0;i<std::min(bots.size(),roster.size());++i) {
         bots[i].kicked=roster[i].kicked;
         bots[i].spectator=roster[i].spectator;

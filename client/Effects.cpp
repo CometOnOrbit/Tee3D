@@ -61,6 +61,11 @@ void DrawEffects(Renderer &r, const Simulation &game)
     for(const auto &shot : game.shots) {
         V3 p = shot.pos;
         V3 along = Normalize(shot.vel);
+        if(shot.owner<0) {
+            Rod(r,p-along*.66f,p,.14f,Color::Hex(0xff4025),.014f,Paint::Flat);
+            Oval(r,p,{.24f,.24f,.24f},Color::Hex(0xffdc78),.015f);
+            continue;
+        }
         if(module::Valid(shot.weapon)) {
             constexpr uint32_t hues[]={0xffbe57,0xff5532,0x3feaff,0x71ff7a,0xc687ff,0xffcd3d};
             const auto c=Color::Hex(hues[module::Frame(shot.weapon)%6]);
