@@ -73,6 +73,8 @@ struct App : Simulation {
     bool paused{}, muted{};
     bool home{}, canResume{}, trainingBots{true}, allWeapons{};
     float homeTime{};
+    ArenaId randomMap{ArenaId(314159)};
+    void RollMap();
     ArenaId startMap{ArenaId::DM1};
     void EnterHome(bool resume);
     void PlayLocal(bool resume);

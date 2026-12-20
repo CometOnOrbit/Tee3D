@@ -103,6 +103,14 @@ void App::SetConsole(bool visible)
     audio.SetPaused(visible || paused);
 }
 
+void App::RollMap()
+{
+    const int base=Mirrored(randomMap) ? 550000 : 100000;
+    const int offset=int(GetTickCount64()%449999)+1;
+    randomMap=ArenaId(base+(int(randomMap)-base+offset)%450000);
+    if(Generated(startMap)) startMap=randomMap;
+}
+
 void App::EnterHome(bool resume)
 {
     if(network.Connected() || network.Connecting()) DisconnectRoom();

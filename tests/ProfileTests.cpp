@@ -62,9 +62,9 @@ int main()
         a.inputFrame.cursorY=y;
         a.UpdateInput(.01f);
     };
-    click(990,306); // arc
-    click(1340,390); // capacitor
-    click(1245,572);
+    click(1032,526); // arc
+    click(1550,658); // capacitor
+    click(1490,951);
     CHECK(!a.paused && a.weapon==module::Recipe(2,5));
     a.EditPack(1,module::Recipe(7,1),false);
     a.EditPack(0,module::Recipe(7,1),false);

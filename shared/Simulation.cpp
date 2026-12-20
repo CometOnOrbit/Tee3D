@@ -24,7 +24,7 @@ void Countdown(float& value, float dt)
 void Simulation::InitWorld(ArenaId id)
 {
     *this = Simulation{};
-    if(id==ArenaId::DM1) {
+    if(id!=ArenaId::Baseplate) {
         arena.Load(id,bots,pickups);
         player=arena.spawn;
         yaw=arena.startYaw;

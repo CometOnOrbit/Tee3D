@@ -54,6 +54,7 @@ public:
     V3 cameraRight{1,0,0}, cameraUp{0,1,0}, cameraForward{0,0,-1}, eye{};
     void PreviewOutfit(const struct Menu &menu, const module::Pack &pockets);
     Mesh head, sphere, drum, stick, block, puff, spike;
+    int landscapeId{-1};
     Mesh chainLink, hookTip, landscape, titleIsland;
     HRESULT CreateMesh(Mesh &mesh, std::span<const Vertex> vertices);
     Texture teeSkin, gameAtlas, emoteAtlas;

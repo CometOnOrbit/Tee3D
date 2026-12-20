@@ -26,7 +26,7 @@ constexpr ArenaId maps[] = {ArenaId::Baseplate, ArenaId::DM1};
 
 std::string VoteTitle(Proposal type, int target, const App &app)
 {
-    if(type==Proposal::Map) return VoteSubject(type,ArenaName(ArenaId(target)));
+    if(type==Proposal::Map) return VoteSubject(type,ArenaLabel(ArenaId(target)));
     const std::string name=target<0 && target==-app.network.Id() ? "你" : app.TargetName(target);
     return VoteSubject(type,name);
 }
@@ -194,9 +194,32 @@ class PauseMenu {
                 if(Tile({0,45,145,43},"返回主页",false,19)) { app.SetPaused(false); return; }
                 Text({0,114,440,70},"本地练习",49,white,0);
                 Text({0,197,440,32},"选择地图",22,mint,0);
-                const bool dm=app.startMap==ArenaId::DM1;
-                if(Tile({0,242,420,57},"DM1    /    空岛",dm)) app.startMap=ArenaId::DM1;
-                if(Tile({0,313,420,57},"Baseplate    /    训练场",!dm)) app.startMap=ArenaId::Baseplate;
+                const bool dm=app.startMap==ArenaId::DM1, random=Generated(app.startMap);
+                if(random) {
+                    if(Tile({531,45,219,47},menu.editingSeed ? "种子   "+menu.seedDraft+"_" :
+                            "种子   "+std::to_string(int(app.randomMap)),false,21)) {
+                        menu.editingSeed=true;
+                        menu.seedDraft.clear();
+                        return;
+                    }
+                    if(Tile({764,45,174,47},Mirrored(app.randomMap) ? "镜像   开" : "镜像   关",false,21)) {
+                        menu.editingSeed=false;
+                        app.startMap=app.randomMap=ArenaId(int(app.randomMap)+(Mirrored(app.randomMap) ? -450000 : 450000));
+                    }
+                    if(Tile({952,45,155,47},"换一张",true,21)) {
+                        menu.editingSeed=false;
+                        app.RollMap();
+                    }
+                    Text({531,104,576,36},menu.editingSeed ? "输入 6 位数字，首位不能为 0     Esc  取消" :
+                         "点击种子输入编号    /    R  换一张",18,white);
+                    if(!paint && app.inputFrame.mousePressed[0]) menu.editingSeed=false;
+                }
+                if(Tile({0,242,222,57},"DM1   空岛",dm)) app.startMap=ArenaId::DM1;
+                if(Tile({0,313,222,57},"Baseplate   训练场",!dm && !random,20)) app.startMap=ArenaId::Baseplate;
+                if(Tile({235,242,185,128},"随机生成",random,25)) {
+                    if(random) app.RollMap();
+                    else app.startMap=app.randomMap;
+                }
                 if(Tile({0,401,420,52},app.trainingBots ? "训练机器人         开启" : "训练机器人         关闭"))
                     app.trainingBots=!app.trainingBots;
                 if(Tile({0,467,420,52},app.allWeapons ? "出生装备         全部武器" : "出生装备         标准装备"))
@@ -371,7 +394,7 @@ class PauseMenu {
         const bool online=app.network.Connected();
         detail("服务器",online ? app.network.RoomTitle() : "本地练习场");
         detail("游戏模式",online ? "联机对战" : "离线对战");
-        detail("当前地图",ArenaName(app.arena.id));
+        detail("当前地图",ArenaLabel(app.arena.id));
         detail("客户端版本",Version);
         detail("玩家人数",std::to_string(OtherPlayers()+1-observers)+" 人游戏中    "+
                std::to_string(observers)+" 人旁观");
@@ -384,34 +407,35 @@ class PauseMenu {
     {
         constexpr float board[]={.052f,.083f,.133f,.99f},stage[]={.16f,.24f,.34f,1};
         constexpr float cell[]={.114f,.168f,.239f,1},teal[]={.042f,.452f,.414f,1},mint[]={.44f,1,.87f,1};
+        constexpr float hint[]={.82f,.9f,1,1};
         const bool available=!app.spectator && app.respawn<=0;
         const bool supported=!app.network.Connected() || app.modular;
         Fill({0,51,width,528},board,12);
-        Text({23,65,215,42},"武器背包",27,cream,0);
-        if(Button({695,65,181,39},"模块组装",!menu.stock,true,20,cell)) menu.stock=false;
-        if(Button({886,65,187,39},"常规武器",menu.stock,true,20,cell)) menu.stock=true;
+        Text({23,65,215,42},"武器背包",32,white,0);
+        if(Button({695,65,181,39},"模块组装",!menu.stock,true,26,cell)) menu.stock=false;
+        if(Button({886,65,187,39},"常规武器",menu.stock,true,26,cell)) menu.stock=true;
         if(menu.stock) {
-            Text({222,65,450,42},"选择已拥有的武器直接装备",19,muted,0);
+            Text({222,65,450,42},"选择已拥有的武器直接装备",24,hint,0);
             for(int w=0;w<WeaponCount;w++) {
                 const float x=23+w%4*265.f,y=125+w/4*75.f;
                 const bool owned=app.Owns(w);
                 const std::string label=std::string(1,WeaponKeys[w])+"   "+WeaponLabels[w];
-                if(Button({x,y,254,63},label,w==app.weapon,available && owned,20,owned ? teal : cell)) {
+                if(Button({x,y,254,63},label,w==app.weapon,available && owned,27,owned ? teal : cell)) {
                     app.Select(w);
                     if(app.network.Connected()) app.pendingSlot=w+1;
                     app.SetPaused(false);
                     return;
                 }
-                if(owned && MaxAmmo(w)>0) Text({x+206,y+2,45,21},std::to_string(app.ammo[w]),15,w==app.weapon ? ink : white);
+                if(owned && MaxAmmo(w)>0) Text({x+205,y+1,46,27},std::to_string(app.ammo[w]),22,w==app.weapon ? ink : white);
             }
-            if(Button({23,510,251,45},"打开武器库   F9",false,true,19,cell)) {
+            if(Button({23,510,251,45},"打开武器库   F9",false,true,25,cell)) {
                 menu.page=Menu::Armory;
                 menu.angle=.27f;
             }
-            Text({308,510,745,45},"灰色武器尚未拾取，滚轮可切换所有已装备和已保存的武器",19,muted,0);
+            Text({308,510,745,45},"灰色武器尚未拾取。滚轮切换已装备或已保存的武器。",24,hint,0);
             return;
         }
-        Text({222,65,440,42},"选择槽位，再搭配主体和部件",19,muted,0);
+        Text({222,65,440,42},"选择槽位，再搭配主体和部件",24,hint,0);
         auto &slots=app.blueprints;
         for(int i=0;i<int(slots.size());i++) {
             const float x=23+i*176.f;
@@ -419,8 +443,8 @@ class PauseMenu {
             bool selected=i==menu.pocket;
             Fill(card,selected ? teal : Over(card) ? hover : cell,8);
             const bool equipped=slots[i] && slots[i]==app.weapon;
-            Text({x+9,119,148,25},"0"+std::to_string(i+1)+(equipped ? "  ·  已装备" : ""),15,selected ? white : mint,0);
-            Text({x+9,146,151,30},module::Name(slots[i]),16,slots[i] || selected ? white : muted,0);
+            Text({x+9,117,104,29},"0"+std::to_string(i+1)+(equipped ? " 已装备" : ""),22,selected ? white : mint,0);
+            Text({x+9,145,151,35},module::Name(slots[i]),24,slots[i] || selected ? white : hint,0);
             if(!paint && app.inputFrame.mousePressed[0] && Over(card)) {
                 menu.pocket=i;
                 if(slots[i]) {
@@ -433,44 +457,44 @@ class PauseMenu {
         menu.previewX=left+34*scale;
         menu.previewY=top+213*scale;
         menu.previewSize=312*scale;
-        if(Button({38,501,145,40},"向左旋转",false,true,18,cell)) menu.angle-=PI/6;
-        if(Button({195,501,145,40},"向右旋转",false,true,18,cell)) menu.angle+=PI/6;
-        Text({379,197,300,33},"01   主体",19,mint,0);
+        if(Button({38,501,145,40},"向左旋转",false,true,25,cell)) menu.angle-=PI/6;
+        if(Button({195,501,145,40},"向右旋转",false,true,25,cell)) menu.angle+=PI/6;
+        Text({379,197,300,33},"01   主体",26,mint,0);
         for(int f=0;f<8;f++)
-            if(Button({379+f*87.f,235,81,39},module::Frames[f],menu.frame==f,true,19,cell)) {
+            if(Button({379+f*87.f,235,81,39},module::Frames[f],menu.frame==f,true,25,cell)) {
                 menu.frame=f;
                 if(f>=6 && menu.tip>=6) menu.tip=0;
             }
         const bool melee=menu.frame>=6;
-        Text({379,281,300,33},melee ? "02   刀刃" : "02   枪管与核心",19,mint,0);
+        Text({379,281,300,33},melee ? "02   刀刃" : "02   枪管与核心",26,mint,0);
         for(int t=0;t<(melee ? 6 : 7);t++) {
             const float step=melee ? 116.f : 99.f;
-            if(Button({379+t*step,318,step-6,39},melee ? module::Blades[t] : module::Barrels[t],
-                      menu.tip==t,true,18,cell)) menu.tip=t;
+            if(Button({379+t*step,318,step-5,39},melee ? module::Blades[t] : module::Barrels[t],
+                      menu.tip==t,true,24,cell)) menu.tip=t;
         }
         const int id=module::Recipe(menu.frame,menu.tip);
         const auto stats=module::Stats(id);
-        Text({28,210,325,37},module::Name(id),23);
+        Text({28,210,325,37},module::Name(id),30);
         const char *effect[]={"实弹射击","范围爆炸","电击减速","高伤击退","瞬发光束","三次反弹","正面挥砍","环形连击"};
         const char *extra[]={"标准弹道","五发散射","精密增伤","快速连发","按住蓄力，松开发射","过载蓄力，松开发射","穿透一个目标"};
         const char *blade[]={"快速出刀","强力击退","电击减速","拉近目标","连续切割","按住蓄力，松开挥砍"};
         const char *trait=melee ? (module::Spin(id) && menu.tip==5 ? "高伤旋刃" : blade[menu.tip]) : extra[menu.tip];
-        Text({379,368,694,35},std::string(effect[menu.frame])+"   /   "+trait,20,gold,0);
+        Text({379,368,694,35},std::string(effect[menu.frame])+"   /   "+trait,27,gold,0);
         auto decimal=[](float v) { auto s=std::to_string(v); return s.substr(0,s.find('.')+3); };
         const auto info="基础伤害 "+decimal(stats.damage)+(stats.pellets>1 ? " × 5" : "")+
             "     间隔 "+std::to_string(int(std::lround(stats.delay*1000)))+" ms     距离 "+decimal(stats.range)+
             (melee ? "     无限使用" : "     容量 "+std::to_string(stats.ammo));
-        Text({379,407,694,32},info,18,cream,0);
-        if(module::Charged(id)) Text({33,453,315,30},"满蓄力 "+decimal(module::ChargeTime(id))+" 秒   ·   伤害 × 1.55",17,mint);
-        else if(!melee) Text({33,453,315,30},"停火后自动恢复弹药",17,mint);
+        Text({379,407,694,32},info,25,white,0);
+        if(module::Charged(id)) Text({33,453,315,30},"满蓄力 "+decimal(module::ChargeTime(id))+" 秒   伤害 × 1.55",23,mint);
+        else if(!melee) Text({33,453,315,30},"停火后自动恢复弹药",23,mint);
         const bool existing=std::find(slots.begin(),slots.end(),id)!=slots.end() && slots[menu.pocket]!=id;
         Text({379,446,694,33},!supported ? "当前服务器不支持模块武器" : existing ? "这套组合已存在，保存将交换两个槽位" :
-             slots[menu.pocket]==id ? "已保存，滚轮可切换到此武器" : "保存会更新当前槽位，未保存的预览不影响装备",17,muted,0);
-        if(Button({379,501,128,42},"清空槽位",false,supported && slots[menu.pocket]!=0,18,cell))
+             slots[menu.pocket]==id ? "已保存，滚轮可切换到此武器" : "保存会更新当前槽位，未保存的预览不影响装备",23,hint,0);
+        if(Button({379,501,128,42},"清空槽位",false,supported && slots[menu.pocket]!=0,25,cell))
             app.EditPack(menu.pocket,0,false);
-        if(Button({518,501,168,42},"保存搭配",false,supported,19,cell))
+        if(Button({518,501,168,42},"保存搭配",false,supported,25,cell))
             app.EditPack(menu.pocket,id,false);
-        if(Button({697,501,375,42},"保存并装备",false,supported && available,21,teal)) {
+        if(Button({697,501,375,42},"保存并装备",false,supported && available,27,teal)) {
             app.EditPack(menu.pocket,id,true);
             app.SetPaused(false);
         }
@@ -718,7 +742,7 @@ class PauseMenu {
         }
         const Proposal type=proposals[menu.category];
         const bool map=type==Proposal::Map;
-        const int count=map ? int(std::size(maps)) : OtherPlayers();
+        const int count=map ? int(std::size(maps))+1 : OtherPlayers();
         const float footer=118+48.f*std::clamp(count,1,pageSize);
         Panel(79,footer-79+67+(count>pageSize ? 45 : 0),map ? "地图" : "玩家");
         const int offset=RosterOffset(count,footer+67);
@@ -743,6 +767,20 @@ class PauseMenu {
                 const bool current=app.arena.id==id;
                 option(int(id),ArenaName(id),current ? "当前地图" :
                        id==ArenaId::DM1 ? "立体竞技场" : "测试平地",!current);
+            }
+            const bool current=app.arena.id==app.randomMap;
+            option(int(app.randomMap),ArenaLabel(app.randomMap),current ? "当前地图" : "随机生成",!current);
+            if(Button({264,footer+78,245,42},menu.editingSeed ? "种子   "+menu.seedDraft+"_" : "输入六位种子")) {
+                menu.editingSeed=true;
+                menu.seedDraft.clear();
+                menu.ClearSelection();
+                return;
+            }
+            if(Button({7,footer+78,245,42},"换一个随机种子")) {
+                app.RollMap();
+                menu.ClearSelection();
+                menu.target=int(app.randomMap);
+                return;
             }
         } else {
             int index=0;
@@ -772,7 +810,15 @@ public:
     PauseMenu(App &game, bool draw)
         : app(game), r(game.r), menu(game.menu), paint(draw),
           scale(std::min({std::max(r.height/1080.f,.76f),r.width/1190.f,r.height/640.f})),
-          left((r.width-width*scale)*.5f), top(53*scale) {}
+          left((r.width-width*scale)*.5f), top(53*scale)
+    {
+        // Keep the cards, hit boxes and 3D viewports on one scale.
+        if(menu.page==Menu::Backpack) {
+            scale=std::min(r.width/1190.f,r.height/680.f);
+            left=(r.width-width*scale)*.5f;
+            top=(r.height-526*scale)*.5f;
+        }
+    }
 
     void Run()
     {
@@ -853,6 +899,27 @@ void App::UpdatePause()
             EditLine(hwnd,inputFrame,field.draft);
         }
         if(keys[VK_RETURN]) { SubmitAddress(*this); return; }
+    }
+    const bool seedPreview=home && menu.page==Menu::Start && Generated(startMap);
+    const bool seedVote=!home && menu.page==Menu::Vote && menu.category==0 && !vote.active;
+    if(inputFrame.mousePressed[0] || !(seedPreview || seedVote)) menu.editingSeed=false;
+    if(seedPreview || seedVote) {
+        if(menu.editingSeed) {
+            if(inputFrame.keysPressed[VK_ESCAPE]) menu.editingSeed=false;
+            else {
+                EditLine(hwnd,inputFrame,menu.seedDraft);
+                std::erase_if(menu.seedDraft,[](char c){ return c<'0' || c>'9'; });
+                while(!menu.seedDraft.empty() && menu.seedDraft.front()=='0') menu.seedDraft.erase(0,1);
+                if(menu.seedDraft.size()>=6) {
+                    randomMap=ParseMap(menu.seedDraft.substr(0,6));
+                    if(Generated(startMap)) startMap=randomMap;
+                    if(seedVote) menu.target=int(randomMap);
+                    menu.editingSeed=false;
+                }
+            }
+            return;
+        }
+        if(seedPreview && inputFrame.keysPressed['R']) { RollMap(); return; }
     }
     if(home && inputFrame.keysPressed[VK_ESCAPE]) {
         if(menu.page==Menu::Home) menu.page=Menu::Quit;

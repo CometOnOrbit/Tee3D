@@ -4,7 +4,27 @@ namespace tee {
 
 const char *ArenaName(ArenaId id)
 {
+    if(Generated(id)) return "Random";
     return id==ArenaId::DM1 ? "DM1" : "Baseplate";
+}
+
+ArenaId ParseMap(std::string_view text)
+{
+    if(text=="dm1") return ArenaId::DM1;
+    if(text=="baseplate") return ArenaId::Baseplate;
+    if(text.size()!=6 || text.front()=='0') return ArenaId(-1);
+    int value=0;
+    for(char c:text) {
+        if(c<'0' || c>'9') return ArenaId(-1);
+        value=value*10+(c-'0');
+    }
+    return ArenaId(value);
+}
+
+std::string ArenaLabel(ArenaId id)
+{
+    if(!Generated(id)) return ArenaName(id);
+    return std::string(Mirrored(id) ? "镜像空岛 #" : "随机空岛 #")+std::to_string(int(id));
 }
 
 namespace {
@@ -21,6 +41,7 @@ void Arena::Load(ArenaId which,std::vector<Bot> &bots,std::vector<Pickup> &picku
     *this=Arena{};
     id=which;
     if(id==ArenaId::Baseplate) return;
+    if(Generated(id)) { Generate(bots,pickups); return; }
     halfWidth=X(58)-.9f;
     halfDepth=21.f;
     auto ledge=[&](int first,int last,int row,float nearZ,float farZ,float thickness) {

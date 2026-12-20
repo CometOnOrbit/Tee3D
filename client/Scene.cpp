@@ -35,8 +35,8 @@ void Renderer::PreviewOutfit(const Menu &menu, const module::Pack &pockets)
         const float unit=menu.previewSize/312;
         for(int i=0;i<int(pockets.size());i++) {
             if(!pockets[i]) continue;
-            const D3D11_VIEWPORT icon{menu.previewX+(82+i*176)*unit,menu.previewY-103*unit,
-                                      64*unit,64*unit,0,1};
+            const D3D11_VIEWPORT icon{menu.previewX+(100+i*176)*unit,menu.previewY-106*unit,
+                                      48*unit,48*unit,0,1};
             ctx->RSSetViewports(1,&icon);
             art::DrawWeaponModel(*this,Weapon(pockets[i]),{0,1.15f,0},{-1,.19f,.17f},art::Up,1.12f);
         }
@@ -59,8 +59,8 @@ void App::DrawHome()
         static Simulation preview;
         if(preview.pickups.empty() || preview.arena.id!=startMap) preview.InitWorld(startMap);
         const bool plate=startMap==ArenaId::Baseplate;
-        const V3 target=plate ? V3{0,1,-5} : V3{0,15,0};
-        r.View(target+(plate ? V3{8,6,13} : V3{47,39,75})*distance,target);
+        const V3 target=plate ? V3{0,1,-5} : V3{0,Generated(startMap) ? 7.f : 15.f,0};
+        r.View(target+(plate ? V3{8,6,13} : Generated(startMap) ? V3{38,56,88} : V3{47,39,75})*distance,target);
         r.proj=Perspective(49*PI/180,aspect,.055f,650);
         r.proj.m[2][0]=.36f;
         r.DrawBackdrop(plate);

@@ -116,6 +116,10 @@ void Privileges()
     CHECK(!c.Kicked(1));
     c.Command(1,"kick 101");
     CHECK(Read(c,1).game.bots[0].kicked);
+    c.Command(1,"map 314159");
+    CHECK(Read(c,2).map==314159);
+    c.Command(1,"map 31415x");
+    CHECK(Read(c,2).map==314159);
     c.Command(1,"map baseplate");
     CHECK(Read(c,1).map==0 && Read(c,2).game.bots[0].kicked);
     c.Command(1,"reset");
@@ -132,6 +136,25 @@ void Privileges()
     CHECK(c.Join()==1);
     c.Command(1,"kick 2");
     CHECK(!c.Kicked(2) && Read(c,1).notice.starts_with("Admin only."));
+}
+
+void MapSeedVote()
+{
+    Controller c(Verify);
+    for(int i=1;i<=8;i++) CHECK(c.Join()==i);
+    for(int i=1;i<=8;i++) c.Command(i,"i arsenal1");
+    c.Command(1,"propose 0 1000000");
+    CHECK(!Read(c,1).total);
+    c.Command(1,"propose 0 764159");
+    CHECK(Read(c,2).target==764159);
+    for(int i=1;i<=5;i++) c.Command(i,"vote 1");
+    Simulation expected;
+    expected.InitWorld(ArenaId(764159));
+    for(int i=1;i<=8;i++) {
+        const auto state=Read(c,i);
+        CHECK(state.map==764159 && state.game.pickups.size()==expected.pickups.size());
+        CHECK(Len(state.game.player-expected.arena.landings[i-1])<.01f);
+    }
 }
 
 void Ballots()
@@ -548,6 +571,7 @@ int main()
     Outfits();
     Privileges();
     Names();
+    MapSeedVote();
     Ballots();
     ChatBroadcast();
     Social();

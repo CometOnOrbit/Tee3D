@@ -375,7 +375,17 @@ struct Landscape {
     void Build()
     {
         vertices.reserve(240000);
-        Garden();
+        if(Generated(arena.id)) {
+            seed=uint32_t(arena.id);
+            for(const auto &box:arena.solids) {
+                const V3 size=box.high-box.low;
+                if(box.high.y<=0 || size.x<8 || size.z<8) continue;
+                const V3 corner{box.low.x+1,box.high.y,box.low.z+1};
+                if(Random(0,1)<.46f) Tree(corner,.68f,-Z);
+                else Crown(corner,.56f,Color::Hex(0x87bf39));
+                Flower(box.high-X-Z,Color::Hex(0xff7451));
+            }
+        } else Garden();
         for(size_t i=0; i<arena.solids.size(); ++i)
             Island(i);
         Mountains(std::hypot(arena.halfWidth,arena.halfDepth),16.f);
@@ -409,12 +419,16 @@ void DrawTitleIsland(Renderer &r)
 
 void DrawLandscape(Renderer &r, const Simulation &game)
 {
-    if(game.arena.id!=ArenaId::DM1) return;
+    if(game.arena.id==ArenaId::Baseplate) return;
+    if(r.landscapeId!=int(game.arena.id)) {
+        r.landscape={};
+        r.landscapeId=int(game.arena.id);
+    }
     if(!r.landscape.vertices) {
         Landscape scene(game.arena);
         scene.Build();
         if(FAILED(r.CreateMesh(r.landscape,scene.vertices))) {
-            r.error="Could not upload the DM1 landscape";
+            r.error="Could not upload the landscape";
             return;
         }
     }

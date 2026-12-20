@@ -62,6 +62,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 	app.InitWorld(ArenaId::DM1);
 	app.LoadSettings();
 	app.EnterHome(false);
+	app.RollMap();
 
 	WNDCLASSEXW windowClass{};
 	windowClass.cbSize = sizeof(windowClass);

@@ -261,7 +261,7 @@ void NetworkClient::Poll(App &app)
         h.imbue(std::locale::classic());
         if(end==packet.npos || end>1024 ||
            !(h>>map>>kind>>v.target>>v.remaining>>v.yes>>v.no>>v.total>>v.choice) ||
-           map<0 || map>1 || kind<0 || kind>2) {
+           !ValidMap(map) || kind<0 || kind>2) {
             failure("服务器数据错误");
             return;
         }

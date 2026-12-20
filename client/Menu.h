@@ -10,7 +10,8 @@ struct Menu {
     Outfit draft;
     int part{},botSlot{-1},weapon{5};
     int pocket{},frame{},tip{};
-    bool stock{};
+    bool stock{}, editingSeed{};
+    std::string seedDraft;
     float angle{},previewX{},previewY{},previewSize{};
     Page page{Game};
     Slider dragging{None};

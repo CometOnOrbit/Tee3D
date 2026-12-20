@@ -249,6 +249,14 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     app.menu.frame=2;
     app.menu.tip=5;
     CAPTURE(shot("backpack.png"));
+    CAPTURE(app.r.Resize(1280,720));
+    CAPTURE(shot("backpack-720.png"));
+    app.menu.stock=true;
+    CAPTURE(shot("stock-720.png"));
+    app.menu.stock=false;
+    CAPTURE(app.r.Resize(800,600));
+    CAPTURE(shot("backpack-small.png"));
+    CAPTURE(app.r.Resize(1920,1080));
     app.menu.frame=7;
     app.menu.tip=2;
     app.menu.pocket=3;
@@ -360,6 +368,13 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     CAPTURE(shot("start.png"));
     app.startMap=ArenaId::Baseplate;
     CAPTURE(shot("training.png"));
+    app.startMap=app.randomMap=ArenaId(314159);
+    CAPTURE(shot("generated.png"));
+    app.startMap=app.randomMap=ArenaId(764159);
+    CAPTURE(shot("mirrored.png"));
+    app.PlayLocal(false);
+    CAPTURE(shot("generated-play.png"));
+    app.EnterHome(true);
     app.menu.page=Menu::Online;
     CAPTURE(shot("online.png"));
     app.EnterHome(true);

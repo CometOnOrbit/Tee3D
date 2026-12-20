@@ -17,6 +17,7 @@ void Place(Simulation &game,int id)
                            {9,0,-9},{-6,0,6},{6,0,6}};
     static_assert(std::size(bridge)==Room::MaxUsers-1 && std::size(plate)==std::size(bridge));
     V3 p=game.arena.id==ArenaId::DM1 ? bridge[id-2] : plate[id-2];
+    if(Generated(game.arena.id)) p=game.arena.landings[id-1];
     p.y=game.arena.SurfaceBelow(p+V3{0,100,0});
     const V3 forward=game.arena.spawn-p;
     game.arena.startYaw=game.yaw=std::atan2(forward.x,-forward.z);

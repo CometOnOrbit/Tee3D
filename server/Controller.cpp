@@ -230,7 +230,7 @@ void Controller::Propose(int id,int kind,int target)
     if(kind<0 || kind>int(Proposal::Spectate)) return;
     const auto type=Proposal(kind);
     if(type==Proposal::Map) {
-        if((target!=0 && target!=1) || target==int(room.map)) return;
+        if(!ValidMap(target) || target==int(room.map)) return;
     } else if(target<0) {
         if(target < -Room::MaxUsers || -target==id || Kicked(-target) ||
            (type==Proposal::Spectate && room.seats[-target].game.spectator)) return;
@@ -251,7 +251,7 @@ void Controller::Propose(int id,int kind,int target)
     }
     p.nextVote=now+3*Second;
     // Keep the original subject even if a player renames or disconnects.
-    b.subject=VoteSubject(type,type==Proposal::Map ? std::string(ArenaName(ArenaId(target))) :
+    b.subject=VoteSubject(type,type==Proposal::Map ? ArenaLabel(ArenaId(target)) :
                           target<0 ? Label(-target) : "机器人 "+std::to_string(target+1));
     Announce(Label(id)+" 发起投票 · "+b.subject);
 }
@@ -413,8 +413,8 @@ void Controller::Command(int id,std::string_view line)
     } else if(cmd=="force_vote" && n==1 && (arg=="yes" || arg=="no")) {
         if(!ballot) p.Notify("No active vote.");
         Resolve(arg=="yes" ? VoteOutcome::ForcedYes : VoteOutcome::ForcedNo);
-    } else if(cmd=="map" && n==1 && (arg=="dm1" || arg=="baseplate")) {
-        Load(arg=="dm1" ? ArenaId::DM1 : ArenaId::Baseplate,false);
+    } else if(cmd=="map" && n==1 && ValidMap(int(ParseMap(arg)))) {
+        Load(ParseMap(arg),false);
         Broadcast("Map changed.");
     }
 }
