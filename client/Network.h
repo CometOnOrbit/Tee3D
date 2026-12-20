@@ -5,6 +5,7 @@
 #include "Prediction.h"
 #include "ServerAddress.h"
 #include "Vote.h"
+#include "RoomList.h"
 
 namespace tee {
 struct App;
@@ -22,7 +23,12 @@ public:
     std::string_view Status() const { return status; }
     const std::string &Address() const { return address; }
     std::string_view RoomTitle() const { return roomTitle; }
-    bool Connect(std::string_view target);
+    bool Connect(std::string_view target,std::string request={});
+    bool Refresh(std::string_view target) { return Connect(target,"list"); }
+    bool Create(std::string_view target,std::string_view name,ArenaId map);
+    bool Join(int number);
+    const std::vector<RoomInfo> &Rooms() const { return rooms; }
+    bool Listed() const { return listed; }
     void Disconnect();
     void Command(std::string line);
     void Controls(App &app,bool blocked,int emote=-1);
@@ -30,6 +36,8 @@ public:
     void Predict(App &app,float dt);
     RemoteMotion motion;
 private:
+    std::vector<RoomInfo> rooms;
+    bool listed{};
     std::shared_ptr<Session> link;
     Prediction prediction;
     uint32_t lastAck{};

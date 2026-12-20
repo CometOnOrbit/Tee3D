@@ -433,6 +433,10 @@ void RoomTuning()
 void DeltaFrames()
 {
     wire::SnapshotDelta encoder,decoder;
+    Controller generated(Verify);
+    CHECK(generated.Join(ArenaId(987654))==1);
+    auto seedFrame=generated.Frame(1);
+    CHECK(seedFrame.starts_with("987654 ") && decoder.Decode(seedFrame));
     std::string full(65536,'0');
     for(int n=0;n<32;++n) {
         for(int i=1+n;i<65536;i+=100+n) full[i]=char(n);

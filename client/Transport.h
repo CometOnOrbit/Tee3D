@@ -16,10 +16,10 @@ public:
     Transport(const Transport &)=delete;
     Transport &operator=(const Transport &)=delete;
 
-    bool Connect(const ServerAddress &target);
+    bool Connect(const ServerAddress &target,bool lobby=false);
     bool Send(std::string_view message);
     bool Receive(std::string &message);
-    bool StartRealtime(int seat);
+    bool StartRealtime(int seat,int channel=0);
     bool SendInput(std::string_view line);
     int Next(std::string &message,int timeoutMs);
     bool Udp() const;

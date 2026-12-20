@@ -15,10 +15,11 @@ bool DatagramRoom::Bind(sockaddr_in address)
     return false;
 }
 
-std::string DatagramRoom::Offer(int id)
+std::string DatagramRoom::Offer(int id,Controller &room)
 {
     if(fd<0 || peers[id]) return {};
     auto lane=std::make_unique<Lane>();
+    lane->game=&room;
     auto &key=lane->cipher.key;
     if(RAND_bytes(key.data(),int(key.size()))!=1) return {};
     std::string offer="udp1 ";
@@ -44,10 +45,10 @@ bool DatagramRoom::Send(int id,Lane &lane,std::string_view message)
         reinterpret_cast<sockaddr*>(&lane.peer),sizeof(lane.peer))==ssize_t(packet.size());
 }
 
-void DatagramRoom::Read(Controller &room,uint64_t frame)
+void DatagramRoom::Read(uint64_t frame)
 {
     if(fd<0) return;
-    for(int budget=0;budget<48;++budget) {
+    for(int budget=0;budget<48*MaxRooms;++budget) {
         char buffer[wire::Datagram::Limit+1];
         sockaddr_in from{};
         socklen_t size=sizeof(from);
@@ -55,8 +56,10 @@ void DatagramRoom::Read(Controller &room,uint64_t frame)
         if(n<0) return;
         if(n<=0 || size!=sizeof(from)) continue;
         const int id=static_cast<unsigned char>(buffer[0]);
-        if(id<1 || id>Room::MaxUsers || !peers[id] || room.Kicked(id)) continue;
+        if(id<1 || id>=int(peers.size()) || !peers[id]) continue;
         Lane &lane=*peers[id];
+        const int seat=(id-1)%Room::MaxUsers+1;
+        if(lane.game->Kicked(seat)) continue;
         std::string data;
         if(!lane.cipher.Open(id,true,{buffer,size_t(n)},data)) continue;
         lane.peer=from;
@@ -83,7 +86,7 @@ void DatagramRoom::Read(Controller &room,uint64_t frame)
             const auto parsed=std::from_chars(input.data()+input.rfind(' ')+1,last,seq);
             if(parsed.ec==std::errc{} && parsed.ptr==last && seq>lane.lastInput) {
                 lane.lastInput=seq;
-                room.Command(id,input);
+                lane.game->Command(seat,input);
             }
             if(end==payload.npos) break;
             payload.remove_prefix(end+1);
@@ -91,12 +94,12 @@ void DatagramRoom::Read(Controller &room,uint64_t frame)
     }
 }
 
-std::string DatagramRoom::Snapshot(int id,Controller &room,uint64_t frame)
+std::string DatagramRoom::Snapshot(int id,int seat,Controller &room,uint64_t frame)
 {
-    if(!peers[id]) return room.Frame(id);
+    if(!peers[id]) return room.Frame(seat);
     Lane &lane=*peers[id];
     bool notice=false;
-    auto data=room.Frame(id,&notice);
+    auto data=room.Frame(seat,&notice);
     if(data.empty()) return {};
     const bool live=lane.ack && frame-lane.heard<=10 && frame-lane.progress<=10;
     // TLS is ordered. A later TLS frame may delta from the last reliable

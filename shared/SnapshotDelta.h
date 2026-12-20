@@ -42,7 +42,8 @@ struct SnapshotDelta {
     {
         if(message.empty() || message.size()>Limit) return false;
         if(static_cast<unsigned char>(message.front())!=Tag) {
-            if(message.front()!='0' && message.front()!='1') return false;
+            // Generated maps begin with a six-digit seed. The frame reader validates the map.
+            if(message.front()<'0' || message.front()>'9') return false;
             baseline=message;
             return true;
         }

@@ -28,6 +28,8 @@ struct ControlsState {
 struct NetworkClient::Session {
     explicit Session(const ServerAddress &target) : endpoint(target) {}
     const ServerAddress endpoint;
+    std::string request;
+    std::optional<std::vector<RoomInfo>> listing;
     std::string title;
     std::atomic_bool stop{};
     std::mutex mutex;
@@ -44,7 +46,7 @@ struct NetworkClient::Session {
         Transport transport;
         std::string packet;
         for(int attempt=0;!stop;++attempt) {
-            if(transport.Connect(endpoint) && !stop && transport.Receive(packet)) break;
+            if(transport.Connect(endpoint,!request.empty()) && !stop && transport.Receive(packet)) break;
             if(stop) return;
             if(attempt || transport.LastFailure()==Transport::Failure::Identity ||
                transport.LastFailure()==Transport::Failure::Setup) {
@@ -58,6 +60,29 @@ struct NetworkClient::Session {
             std::this_thread::sleep_for(std::chrono::milliseconds(350));
         }
         if(stop) return;
+        int channel=0;
+        if(!request.empty()) {
+            if(packet!="rooms1") { Fail("服务器未开启房间列表，可尝试直连"); return; }
+            if(!transport.Send(request) || !transport.Receive(packet)) { Fail("房间请求失败"); return; }
+            if(request=="list") {
+                std::vector<RoomInfo> rows;
+                if(!ParseRooms(packet,rows)) { Fail("房间列表格式错误"); return; }
+                std::scoped_lock guard(mutex);
+                listing=std::move(rows);
+                return;
+            }
+            if(packet=="gone") { Fail("房间已关闭，请刷新列表"); return; }
+            if(packet=="duplicate") { Fail("房间名已存在，请换个名称"); return; }
+            if(packet=="limit") { Fail("服务器房间数量已达上限"); return; }
+            if(packet=="full") { Fail("房间已满，请刷新列表"); return; }
+            std::istringstream reply(packet);
+            std::string tag,name;
+            int seat;
+            if(!(reply>>tag>>seat>>channel) || tag!="joined" || seat<1 || seat>8 ||
+               channel<1 || channel>MaxRooms*8 || (channel-1)%8+1!=seat ||
+               !std::getline(reply>>std::ws,name)) { Fail("房间信息无效"); return; }
+            packet="hello "+std::to_string(seat)+" "+name;
+        }
         if(packet=="full") { Fail("房间已满"); return; }
         if(packet.size()<9 || !packet.starts_with("hello ") || packet[6]<'1' ||
            packet[6]>'8' || packet[7]!=' ') {
@@ -70,7 +95,7 @@ struct NetworkClient::Session {
             return;
         }
         const int assigned=packet[6]-'0';
-        if(!transport.StartRealtime(assigned)) { Fail("房间握手失败"); return; }
+        if(!transport.StartRealtime(assigned,channel)) { Fail("房间握手失败"); return; }
         int untilSample=0;
         uint32_t sequence=0;
         using Clock=std::chrono::steady_clock;
@@ -149,7 +174,22 @@ struct NetworkClient::Session {
 
 NetworkClient::~NetworkClient() { Disconnect(); }
 
-bool NetworkClient::Connect(std::string_view target)
+bool NetworkClient::Create(std::string_view target,std::string_view name,ArenaId map)
+{
+    auto request=CreateRequest(name,map);
+    if(request.empty()) { status="请输入房间名称"; return false; }
+    return Connect(target,std::move(request));
+}
+
+bool NetworkClient::Join(int number)
+{
+    for(const auto &row:rooms) if(row.number==number && row.users<8)
+        return Connect(address,"join "+std::to_string(number));
+    status="房间不可用，请刷新列表";
+    return false;
+}
+
+bool NetworkClient::Connect(std::string_view target,std::string request)
 {
     if(link) return false;
     const auto endpoint=ServerAddress::Parse(target);
@@ -157,9 +197,14 @@ bool NetworkClient::Connect(std::string_view target)
         status="请输入有效的 IPv4 地址，端口范围 1-65535";
         return false;
     }
+    if(address!=endpoint->Text() || request=="list" || request.empty()) {
+        rooms.clear();
+        listed=false;
+    }
     address=endpoint->Text();
-    status="正在连接";
+    status=request=="list" ? "正在获取房间列表" : request.starts_with("create ") ? "正在创建房间" : "正在连接";
     link=std::make_shared<Session>(*endpoint);
+    link->request=std::move(request);
     // This worker only owns a session, never a pointer into App or D3D.
     std::thread([session=link] {
         try { session->Run(); }
@@ -172,6 +217,8 @@ void NetworkClient::Disconnect()
 {
     if(link) link->stop=true;
     link.reset();
+    rooms.clear();
+    listed=false;
     id=0;
     pingMs=-1;
     udp=false;
@@ -226,12 +273,14 @@ void NetworkClient::Predict(App &app,float dt)
 void NetworkClient::Poll(App &app)
 {
     if(!link) return;
+    std::optional<std::vector<RoomInfo>> listing;
     std::deque<std::string> frames;
     std::deque<MoveSample> sent;
     std::string error;
     int number;
     {
         std::scoped_lock guard(link->mutex);
+        listing=std::move(link->listing);
         frames.swap(link->frames);
         sent.swap(link->sent);
         number=link->number;
@@ -239,6 +288,14 @@ void NetworkClient::Poll(App &app)
         udp=link->udp;
         if(!id && !link->retrying.empty()) status=link->retrying;
         error=link->error;
+    }
+    if(listing) {
+        rooms=std::move(*listing);
+        listed=true;
+        link->endpoint.Save();
+        link.reset();
+        status=rooms.empty() ? "暂无房间，可以创建一个" : "共 "+std::to_string(rooms.size())+" 个房间";
+        return;
     }
     auto failure=[&](std::string_view text){
         app.DisconnectRoom(text);

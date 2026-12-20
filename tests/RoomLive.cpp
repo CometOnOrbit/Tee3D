@@ -82,8 +82,55 @@ static int MeasureStream(bool delta,bool udp=false,bool fallback=false)
     return 0;
 }
 
+static int CheckLobby()
+{
+    constexpr auto endpoint="127.0.0.1:21452";
+    const auto root=std::filesystem::temp_directory_path()/L"Tee3D-loopback-test";
+    if(!std::filesystem::exists(root/L"Tee3D/trusted/127.0.0.1_21452.sha256") ||
+       !SetEnvironmentVariableW(L"LOCALAPPDATA",root.c_str())) return 55;
+    App a,b,c;
+    for(auto *app:{&a,&b,&c}) {
+        app->InitWorld();
+        app->profile.name="Lobby Test";
+        app->EnterHome(false);
+        app->menu.page=Menu::Online;
+    }
+    auto wait=[&](auto condition) {
+        for(int i=0;i<900;i++) {
+            for(auto *app:{&a,&b,&c}) app->UpdateInput(.01f);
+            if(condition()) return true;
+            Sleep(10);
+        }
+        for(auto *app:{&a,&b,&c}) std::fprintf(stderr,"id %d, %s, udp %d\n",
+            app->network.Id(),std::string(app->network.Status()).c_str(),app->network.Udp());
+        return false;
+    };
+    if(!a.network.Create(endpoint,"空岛 01",ArenaId(314159)) ||
+       !wait([&]{return a.network.Connected();})) return 61;
+    if(!c.network.Create(endpoint,"Arena B",ArenaId::Baseplate) ||
+       !wait([&]{return c.network.Connected();})) return 62;
+    if(!b.network.Refresh(endpoint) || !wait([&]{return b.network.Listed();})) return 63;
+    const auto rows=b.network.Rooms();
+    if(rows.size()!=2 || rows.front().name!="空岛 01" || rows.front().users!=1 ||
+       !b.network.Join(rows.front().number)) return 64;
+    if(!wait([&]{return b.network.Connected() && a.network.Udp() && b.network.Udp() &&
+       c.network.Udp() && a.network.Ack() && b.network.Ack() && c.network.Ack();})) return 65;
+    if(a.arena.id!=ArenaId(314159) || b.arena.id!=a.arena.id || c.arena.id!=ArenaId::Baseplate ||
+       b.network.RoomTitle()!=a.network.RoomTitle() || a.network.Id()!=1 ||
+       b.network.Id()!=2 || c.network.Id()!=1) return 66;
+    b.DisconnectRoom();
+    a.DisconnectRoom();
+    Sleep(250);
+    if(!b.network.Refresh(endpoint) || !wait([&]{return b.network.Listed();}) ||
+       b.network.Rooms().size()!=1 || b.network.Rooms().front().name!="Arena B") return 67;
+    c.DisconnectRoom();
+    std::puts("Two rooms, three TLS clients, independent UDP seats, cleanup passed");
+    return 0;
+}
+
 int main(int argc,char**argv)
 {
+    if(argc==2 && std::string_view(argv[1])=="--lobby-check") return CheckLobby();
     if(argc==2 && std::string_view(argv[1])=="--timing") return MeasureStream(true);
     if(argc==2 && std::string_view(argv[1])=="--timing-udp") return MeasureStream(true,true);
     if(argc==2 && std::string_view(argv[1])=="--fallback") return MeasureStream(true,true,true);

@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "PlayerText.h"
 #include "TextEntry.h"
 #include "Version.h"
 
@@ -135,6 +136,107 @@ class PauseMenu {
         return !paint && hot && app.inputFrame.mousePressed[0];
     }
 
+    void OnlinePage(bool enter)
+    {
+        constexpr float board[]={.027f,.067f,.128f,.97f},cell[]={.09f,.16f,.25f,1},mint[]={.45f,1,.86f,1};
+        auto &net=app.network;
+        auto &field=menu.address;
+        const bool busy=net.Connecting();
+        const std::string endpoint=field.focused ? field.draft : net.Address();
+        Fill({0,58,width,524},board,16);
+        Text({25,75,418,54},menu.creating ? "创建房间" : "联机对战",34,white,0);
+        Text({25,139,1046,36},net.Status().empty() ? "同一服务器的玩家可以浏览和加入房间" :
+             net.Status(),21,mint,0);
+        if(busy) {
+            Text({0,267,width,60},net.Status(),27);
+            if(Tile({438,371,220,48},"取消请求")) app.DisconnectRoom();
+            return;
+        }
+        if(menu.creating) {
+            auto create=[&] {
+                if(net.Create(menu.roomTarget,menu.roomName,menu.roomMap)) menu.editingRoom=false;
+            };
+            if(Tile({865,79,204,44},"返回列表",false,21)) {
+                menu.creating=menu.editingRoom=false;
+                return;
+            }
+            Text({28,196,162,42},"房间名字",23,gold,0);
+            constexpr Box nameBox{195,192,680,52};
+            Fill(nameBox,menu.editingRoom ? mint : cell);
+            Fill({197,194,676,48},menu.selectRoomName ? cream : cell);
+            const auto &name=menu.roomName;
+            Text({212,192,639,52},name.empty() ? "输入房间名" : name,24,menu.selectRoomName ? ink : white,0);
+            if(paint && menu.editingRoom && !menu.selectRoomName && (GetTickCount64()/500)%2==0)
+                Fill({212+r.MeasureText(name,24*scale)/scale,202,2,32},mint,1);
+            Text({894,192,170,52},std::to_string(playertext::Letters(name))+" / 16",22,cream);
+            if(!paint && app.inputFrame.mousePressed[0]) {
+                menu.editingRoom=Over(nameBox);
+                menu.selectRoomName=false;
+            }
+            Text({28,276,162,52},"初始地图",23,gold,0);
+            if(Tile({195,276,198,52},"DM1 空岛",menu.roomMap==ArenaId::DM1)) menu.roomMap=ArenaId::DM1;
+            if(Tile({408,276,218,52},"Baseplate",menu.roomMap==ArenaId::Baseplate)) menu.roomMap=ArenaId::Baseplate;
+            if(Tile({641,276,330,52},ArenaLabel(app.randomMap),Generated(menu.roomMap))) menu.roomMap=app.randomMap;
+            if(Tile({195,356,198,43},"换随机种子",false,20)) {
+                app.RollMap();
+                menu.roomMap=app.randomMap;
+            }
+            Text({195,418,850,40},"公开房间   /   最多 8 人   /   所有玩家离开后自动关闭",21,cream,0);
+            if(Tile({695,492,372,56},"创建并加入",true,25) || enter) create();
+            return;
+        }
+        if(Tile({587,79,222,44},"刷新列表",false,21) || enter) {
+            menu.roomPage=0;
+            if(net.Refresh(endpoint)) field={};
+            return;
+        }
+        if(Tile({823,79,246,44},"创建房间",true,21)) {
+            if(!ServerAddress::Parse(endpoint)) { net.Refresh(endpoint); return; }
+            menu.roomTarget=endpoint;
+            menu.roomName=playertext::Name(app.profile.name+"的房间");
+            menu.roomMap=app.startMap;
+            menu.creating=menu.editingRoom=menu.selectRoomName=true;
+            field={};
+            return;
+        }
+        AddressField();
+        if(Tile(connectBox,"直连公共大厅",false,20)) { SubmitAddress(app); return; }
+        Text({30,253,400,36},"房间名",20,gold,0);
+        Text({482,253,303,36},"当前地图",20,gold,0);
+        Text({791,253,94,36},"人数",20,gold);
+        const auto &rooms=net.Rooms();
+        if(field.focused) {
+            Text({0,355,width,53},"输入 IPv4 或 IPv4:端口，按 Enter 获取列表",23,cream);
+            return;
+        }
+        if(rooms.empty()) {
+            Text({0,355,width,53},net.Listed() ? "还没有房间，创建一个吧" : "点击「刷新列表」查看这台服务器上的房间",24,cream);
+            return;
+        }
+        constexpr int perPage=4;
+        const int pages=(int(rooms.size())+perPage-1)/perPage;
+        menu.roomPage=std::min(menu.roomPage,pages-1);
+        for(int i=0;i<perPage;i++) {
+            const int index=menu.roomPage*perPage+i;
+            if(index>=int(rooms.size())) break;
+            const auto &row=rooms[index];
+            const float y=292+i*55.f;
+            Fill({20,y,1056,50},cell);
+            Text({35,y,430,50},row.name,23,white,0);
+            Text({482,y,303,50},ArenaLabel(row.map),21,cream,0);
+            Text({791,y,94,50},std::to_string(row.users)+" / 8",21,mint);
+            if(Button({914,y+5,151,40},row.users==8 ? "已满" : "加入",false,row.users<8,21,tab)) {
+                net.Join(row.number);
+                return;
+            }
+        }
+        if(pages>1) {
+            if(Button({711,524,115,40},"上一页",false,menu.roomPage>0,19,cell)) --menu.roomPage;
+            Text({831,524,109,40},std::to_string(menu.roomPage+1)+" / "+std::to_string(pages),20);
+            if(Button({945,524,125,40},"下一页",false,menu.roomPage+1<pages,19,cell)) ++menu.roomPage;
+        }
+    }
+
     void Front()
     {
         const bool enter=!paint && app.inputFrame.keysPressed[VK_RETURN];
@@ -241,17 +343,7 @@ class PauseMenu {
         if(paint) r.Rect(0,0,float(r.width),float(r.height),.02f,.06f,.13f,.65f);
         if(Tile({0,0,162,40},"返回主页",false,19)) { app.SetPaused(false); return; }
         if(menu.page==Menu::Online) {
-            Fill({0,77,width,255},shade,15);
-            Text({28,98,800,60},"联机对战",34,white,0);
-            const bool pending=app.network.Connecting();
-            if(!pending) AddressField();
-            else Text(addressBox,"正在连接服务器…");
-            Text({28,260,775,40},app.network.Status(),20,mint,0);
-            Text({695,260,387,40},"IPv4   /   默认端口 21451",19,cream,1);
-            if(Tile(connectBox,pending ? "取消连接" : "连接服务器",true) || (enter && !pending)) {
-                if(pending) app.DisconnectRoom();
-                else SubmitAddress(app);
-            }
+            OnlinePage(enter);
         } else if(menu.page==Menu::Quit) {
             Fill({270,165,556,222},shade,18);
             Text({270,198,556,57},"确定退出游戏？",32);
@@ -834,7 +926,7 @@ public:
     {
         if(scale<=0) return;
         if(app.home) top=(r.height-600*scale)*.5f;
-        if(!paint && app.inputFrame.mousePressed[0] && !Over(addressBox) && !Over(connectBox))
+        if(!app.home && !paint && app.inputFrame.mousePressed[0] && !Over(addressBox) && !Over(connectBox))
             menu.address={};
         if(app.home) { Front(); return; }
         if(paint) r.Rect(0,0,float(r.width),float(r.height),.10f,.06f,.025f,.12f);
@@ -898,6 +990,28 @@ void App::UpdatePause()
 {
     auto &field=menu.address;
     if((menu.page!=Menu::Game && menu.page!=Menu::Online) || network.Connected() || network.Connecting()) field={};
+    if(home && menu.page==Menu::Online && menu.creating) {
+        const auto &keys=inputFrame.keysPressed;
+        if(keys[VK_ESCAPE]) {
+            if(network.Connecting()) DisconnectRoom();
+            else menu.creating=menu.editingRoom=false;
+            return;
+        }
+        if(menu.editingRoom && !network.Connecting()) {
+            const bool ctrl=inputFrame.keysDown[VK_CONTROL];
+            if(ctrl && keys['A']) menu.selectRoomName=true;
+            if(!inputFrame.text.empty() || keys[VK_BACK] || keys[VK_DELETE] || (ctrl && keys['V'])) {
+                if(menu.selectRoomName || keys[VK_DELETE]) menu.roomName.clear();
+                menu.selectRoomName=false;
+                EditLine(hwnd,inputFrame,menu.roomName);
+                while(playertext::Letters(menu.roomName)>playertext::MaxLetters || menu.roomName.size()>playertext::MaxBytes) {
+                    size_t i=menu.roomName.size()-1;
+                    while(i && (menu.roomName[i]&0xc0)==0x80) --i;
+                    menu.roomName.resize(i);
+                }
+            }
+        }
+    }
     if(field.focused) {
         const auto &keys=inputFrame.keysPressed;
         if(keys[VK_ESCAPE]) { field={}; return; }
@@ -908,7 +1022,13 @@ void App::UpdatePause()
             field.selected=false;
             EditLine(hwnd,inputFrame,field.draft);
         }
-        if(keys[VK_RETURN]) { SubmitAddress(*this); return; }
+        if(keys[VK_RETURN]) {
+            if(menu.page==Menu::Online) {
+                menu.roomPage=0;
+                if(network.Refresh(field.draft)) field={};
+            } else SubmitAddress(*this);
+            return;
+        }
     }
     const bool seedPreview=home && menu.page==Menu::Start && Generated(startMap);
     const bool seedVote=!home && menu.page==Menu::Vote && menu.category==0 && !vote.active;

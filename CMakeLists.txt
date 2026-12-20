@@ -10,6 +10,7 @@ if(MSVC)
 endif()
 
 add_library(tee_simulation STATIC
+    shared/RoomList.cpp
     shared/Arena.cpp
     shared/MapGenerator.cpp
     shared/Mechanisms.cpp
@@ -29,7 +30,7 @@ add_library(tee_simulation STATIC
 target_include_directories(tee_simulation PUBLIC shared)
 
 if(UNIX OR BUILD_TESTING)
-    add_library(tee_room STATIC server/Room.cpp server/Controller.cpp)
+    add_library(tee_room STATIC server/Room.cpp server/Controller.cpp server/Lobby.cpp)
     target_link_libraries(tee_room PUBLIC tee_simulation)
 endif()
 if(UNIX)
@@ -39,7 +40,7 @@ if(UNIX)
     target_link_libraries(tee3d-server PRIVATE tee_room OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
 endif()
 if(BUILD_TESTING)
-    foreach(suite Simulation Impact Motion Arena Room Controller)
+    foreach(suite Simulation Impact Motion Arena Room Controller Lobby)
         string(TOLOWER "${suite}" name)
         add_executable(${name}_tests tests/${suite}Tests.cpp)
         target_link_libraries(${name}_tests PRIVATE tee_room)

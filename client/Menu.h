@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include "Outfit.h"
+#include "Arena.h"
 
 namespace tee {
 
@@ -19,6 +20,10 @@ struct Menu {
         std::string draft;
         bool focused{}, selected{};
     } address;
+    bool creating{}, editingRoom{}, selectRoomName{};
+    std::string roomName,roomTarget;
+    ArenaId roomMap{ArenaId::DM1};
+    int roomPage{};
     int category{};   // Map, kick, spectate
     int target{-1};   // Map id or bot index, never the visible row number
     int selectedPeer{}; // Keep the same person selected when the roster is reordered

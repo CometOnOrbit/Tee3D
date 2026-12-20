@@ -420,6 +420,10 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     app.EnterHome(true);
     app.menu.page=Menu::Online;
     CAPTURE(shot("online.png"));
+    app.menu.creating=true;
+    app.menu.roomName="Orbit 的房间";
+    app.menu.roomMap=app.randomMap;
+    CAPTURE(shot("create-room.png"));
     app.EnterHome(true);
     CAPTURE(app.r.Resize(800,600));
     CAPTURE(shot("resume.png"));

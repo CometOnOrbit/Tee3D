@@ -154,7 +154,7 @@ void Controller::Load(ArenaId map,bool reset)
     room.Load(map,reset);
 }
 
-int Controller::Join()
+int Controller::Join(ArenaId initial)
 {
     int slot=0;
     bool empty=true;
@@ -165,7 +165,7 @@ int Controller::Join()
     if(!slot) return 0;
     if(empty) {
         room.SetRules({});
-        Load(ArenaId::DM1,true);
+        Load(initial,true);
     }
     room.Join(slot);
     Player &p=players[slot];

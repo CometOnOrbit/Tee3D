@@ -13,7 +13,8 @@ namespace tee {
 // supplies the sender's seat, never an id parsed from the command text.
 struct Controller {
     explicit Controller(std::function<bool(std::string_view)> verify);
-    int Join();
+    int Join(ArenaId initial=ArenaId::DM1);
+    ArenaId Map() const { return room.map; }
     void Leave(int id);
     bool Kicked(int id) const;
     bool SendKickReason(int id) const;

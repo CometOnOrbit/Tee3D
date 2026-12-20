@@ -52,6 +52,18 @@ void HomeFlow()
     app.profile.name="Pilot";
     click(233,389);
     CHECK(app.menu.page==tee::Menu::Online);
+    click(935,208);
+    CHECK(app.menu.creating && app.menu.editingRoom);
+    app.inputFrame={};
+    app.inputFrame.text="联机测试";
+    app.UpdateInput(.01f);
+    CHECK(app.menu.roomName=="联机测试");
+    click(604,296);
+    CHECK(app.menu.editingRoom);
+    click(606,366);
+    CHECK(app.menu.roomMap==tee::ArenaId::Baseplate);
+    key(VK_ESCAPE);
+    CHECK(!app.menu.creating && app.menu.page==tee::Menu::Online);
     click(473,296);
     CHECK(app.menu.address.focused);
     app.inputFrame={};

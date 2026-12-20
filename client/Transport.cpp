@@ -10,6 +10,7 @@
 #include <wincrypt.h>
 
 #include "Transport.h"
+#include "RoomList.h"
 #include "RealtimeClient.h"
 #include "ServerAddress.h"
 #include <algorithm>
@@ -87,7 +88,7 @@ struct Transport::Stream {
                FD_ISSET(socket,&ready) && !FD_ISSET(socket,&failed);
     }
 
-    bool Open(const ServerAddress &target)
+    bool Open(const ServerAddress &target,bool lobby)
     {
         const auto pin=target.TrustedPin();
         if(pin.empty()) { stage=Failure::Identity; return false; }
@@ -117,7 +118,9 @@ struct Transport::Stream {
             if(!ready || error!=0) return false;
         }
         stage=Failure::Handshake;
-        return Handshake(target.Host(),pin);
+        // SNI selects the lobby service on the same socket. The verified
+        // certificate pin still belongs to the actual IPv4 address and port.
+        return Handshake(lobby ? LobbyHost : target.Host(),pin);
     }
 
     bool WriteAll(const char *bytes,size_t size)
@@ -279,12 +282,12 @@ int Transport::Ping() const
     return std::max(1,int((info.RttUs+500)/1000));
 }
 
-bool Transport::Connect(const ServerAddress &target)
+bool Transport::Connect(const ServerAddress &target,bool lobby)
 {
     stream.reset();
     failure=Failure::Setup;
     auto candidate=std::make_unique<Stream>();
-    if(!candidate->Open(target)) { failure=candidate->stage; return false; }
+    if(!candidate->Open(target,lobby)) { failure=candidate->stage; return false; }
     // Neither Send nor Receive can see an unverified stream.
     stream=std::move(candidate);
     failure=Failure::None;
@@ -304,11 +307,11 @@ const char *Transport::Error() const
     }
 }
 
-bool Transport::StartRealtime(int seat)
+bool Transport::StartRealtime(int seat,int channel)
 {
     if(!stream || seat<1 || seat>8) return false;
     stream->live=std::make_unique<RealtimeClient>();
-    stream->live->seat=seat;
+    stream->live->seat=channel ? channel : seat;
     stream->live->address=stream->address;
     return Send("i arsenal1") && Send("i social1") && Send("i delta1") && Send("i udp1");
 }

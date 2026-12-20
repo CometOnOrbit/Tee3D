@@ -1,4 +1,4 @@
-#include "Controller.h"
+#include "Lobby.h"
 #include "DatagramRoom.h"
 #include <openssl/ssl.h>
 #include <openssl/sha.h>
@@ -14,10 +14,11 @@
 #include <fstream>
 #include <mutex>
 #include <thread>
+#include <stdexcept>
 
 namespace {
 using namespace std::chrono_literals;
-constexpr char Name[]="3d测试啦啦啦咯咯咯";
+constexpr char Name[]="Tee3D";
 std::string verifier;
 
 bool Authenticate(std::string_view password)
@@ -30,12 +31,12 @@ bool Authenticate(std::string_view password)
     return CRYPTO_memcmp(hex,verifier.data(),64)==0;
 }
 
-tee::Controller room(Authenticate);
+tee::Lobby lobby(Authenticate);
 tee::DatagramRoom realtime;
 std::mutex lock;
 std::atomic<int> sockets{};
 uint64_t frame{};
-int users{};
+
 
 // Each socket is owned by a single thread. TLS and network backpressure
 // never hold the game lock. Slow readers skip old frames instead of queuing.
@@ -60,10 +61,11 @@ bool Send(SSL *session,std::string_view data)
     return SSL_write(session,packet.data(),int(packet.size()))==int(packet.size());
 }
 
-void Play(SSL *session,int fd,int id)
+void Play(SSL *session,int fd,const tee::Lobby::Admission &ticket)
 {
-    if(!id) { Send(session,"full"); return; }
-    if(!Send(session,"hello "+std::to_string(id)+" "+Name)) return;
+    if(!Send(session,ticket.reply) || !ticket.game) return;
+    auto &room=*ticket.game;
+    const int id=ticket.seat;
     uint64_t last=0;
     for(;;) {
         std::string packet;
@@ -73,7 +75,7 @@ void Play(SSL *session,int fd,int id)
             removed=room.Kicked(id);
             kicked=removed && room.SendKickReason(id);
             if(!removed && frame!=last) {
-                packet=realtime.Snapshot(id,room,frame);
+                packet=realtime.Snapshot(ticket.channel,id,room,frame);
                 last=frame;
             }
         }
@@ -94,7 +96,7 @@ void Play(SSL *session,int fd,int id)
         std::string offer;
         {
             std::scoped_lock guard(lock);
-            if(input=="i udp1") offer=realtime.Offer(id);
+            if(input=="i udp1") offer=realtime.Offer(ticket.channel,room);
             else room.Command(id,input);
         }
         OPENSSL_cleanse(input.data(),input.size());
@@ -115,22 +117,30 @@ void Client(SSL_CTX *context,int fd)
     setsockopt(fd,IPPROTO_TCP,TCP_NODELAY,&yes,sizeof(yes));
     SSL *session=SSL_new(context);
     if(session && SSL_set_fd(session,fd) && SSL_accept(session)==1) {
-        int id=0;
+        tee::Lobby::Admission ticket;
         try {
+            // Separate the lobby handshake from legacy direct connections.
+            std::string request="quick";
+            const char *host=SSL_get_servername(session,TLSEXT_NAMETYPE_host_name);
+            if(host && std::string_view(host)==tee::LobbyHost) {
+                uint32_t n=0;
+                if(!Send(session,"rooms1") || !Receive(session,&n,4) || !ntohl(n) || ntohl(n)>256)
+                    throw std::runtime_error("Invalid lobby request");
+                request.resize(ntohl(n));
+                if(!Receive(session,request.data(),int(request.size()))) throw std::runtime_error("Lobby closed");
+            }
             {
                 std::scoped_lock guard(lock);
-                id=room.Join();
-                if(id) ++users;
+                ticket=lobby.Request(request);
             }
-            Play(session,fd,id);
+            Play(session,fd,ticket);
         } catch(const std::exception &) {
             // Reject this connection without logging user commands.
         }
-        if(id) {
+        if(ticket.game) {
             std::scoped_lock guard(lock);
-            room.Leave(id);
-            realtime.Leave(id);
-            --users;
+            realtime.Leave(ticket.channel);
+            lobby.Leave(ticket);
         }
         SSL_shutdown(session);
     }
@@ -145,11 +155,9 @@ void SimulationLoop()
     for(;;) {
         {
             std::scoped_lock guard(lock);
-            if(users) {
-                realtime.Read(room,frame);
-                room.Tick();
-                ++frame;
-            }
+            realtime.Read(frame);
+            lobby.Tick();
+            ++frame;
         }
         wake=std::max(wake+20ms,std::chrono::steady_clock::now());
         std::this_thread::sleep_until(wake);
@@ -189,7 +197,7 @@ int main(int argc,char **argv)
     for(;;) {
         const int fd=accept(server,nullptr,nullptr);
         if(fd<0) { if(errno==EINTR) continue; return 3; }
-        if(sockets>=16) { close(fd); continue; }
+        if(sockets>=tee::MaxRooms*tee::Room::MaxUsers+16) { close(fd); continue; }
         ++sockets;
         try { std::thread(Client,ctx,fd).detach(); }
         catch(...) { --sockets; close(fd); }
