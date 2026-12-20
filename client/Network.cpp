@@ -300,6 +300,7 @@ void NetworkClient::Poll(App &app)
         const V3 freeEye=app.spectatorEye;
         const bool dead=app.respawn>0;
         const float time=app.time;
+        const int priorKills=app.kills;
         wire::Reader data{std::string_view(packet).substr(end+1)};
         try {
             wire::Transfer(data,app);
@@ -314,6 +315,7 @@ void NetworkClient::Poll(App &app)
             failure("服务器数据错误");
             return;
         }
+        if(!changed && app.kills>priorKills) app.fragFlash=.26f;
         // A forced respawn can teleport a living player, skipping the
         // dead/alive transition normally used to invalidate input history.
         const bool spawned=std::any_of(app.effects.begin(),app.effects.end(),[&](const Effect &e){

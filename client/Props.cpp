@@ -83,7 +83,14 @@ void DrawHeldItem(Renderer &r, const Actor &actor, V3 center, Color hand)
         return;
     }
     const bool fp = actor.firstPerson;
-    const float kick = std::max(0.f,1-actor.attackAge/.165f);
+    // Recoil only moves the held model. A fast initial snap settles into
+    // a short overshoot, with a longer recovery on heavy launchers.
+    const bool heavy=actor.held==Grenade || actor.held==Bazooka || actor.held==Shotgun ||
+        actor.held==Cluster || (module::Valid(actor.held) && module::Frame(actor.held)==1);
+    const bool rapid=actor.held==Gun || actor.held==Flamer || actor.held==Cryo || actor.held==Chainsaw;
+    const float recovery=heavy ? .24f : rapid ? .115f : .175f;
+    const float u=std::clamp(actor.attackAge/recovery,0.f,1.f);
+    const float kick=(heavy ? 1.38f : rapid ? .72f : 1.f)*(1-u)*(1-u)*std::cos(u*3.8f);
     const float s = fp ? .352f : 1;
     const V3 across = fp ? r.cameraRight : V3{std::cos(actor.heading),0,std::sin(actor.heading)};
     V3 ahead = fp ? Normalize(r.cameraForward-r.cameraRight*.175f+r.cameraUp*.11f) : actor.look;

@@ -16,6 +16,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 		if(hwnd == gApp->hwnd && gApp->r.ready && Input::SuspendsPlay(msg, wp))
 		{
 			gApp->emotes.Cancel();
+			gApp->CancelTrigger();
 			if(gApp->network.Connected()) gApp->network.Controls(*gApp,true);
 		}
 	}

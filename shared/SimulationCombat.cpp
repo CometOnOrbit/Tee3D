@@ -26,7 +26,7 @@ void Simulation::Select(int w)
 {
     if(!Owns(w) || w == weapon || (!arsenal && w>=ArcPistol))
         return;
-    charge=0;
+    CancelTrigger();
     weapon = w;
     Sound(Cue::Switch,player+BodyOffset,.55f);
     attackAge = 100;
@@ -59,16 +59,19 @@ void Simulation::HitBot(int index, float damage, V3 point, bool environmental)
     effects.push_back({EffectKind::Frag, bot.pos + BodyOffset, 0, bot.color});
     if(!environmental) {
         ++kills;
+        fragFlash=.26f;
         SetMessage("FRAG");
     }
 }
 
-void Simulation::TakeDamage(float amount)
+void Simulation::TakeDamage(float amount,V3 from)
 {
     if(respawn > 0)
         return;
     ApplyDamage(health,armor,amount);
     hurtFlash = .18f;
+    threatDirection=Normalize({from.x,0,from.z});
+    threatTime=LenSq(threatDirection)>.5f ? .62f : 0.f;
     Sound(health<=0 ? Cue::Frag : amount>=3 ? Cue::LongHurt : Cue::Hurt,player+BodyOffset,.72f);
     if(health <= 0)
     {
@@ -334,7 +337,7 @@ void Simulation::UpdateProjectiles(float dt)
                     const V3 target=player+BodyOffset-p.pos;
                     const V3 nearest=dir*std::clamp(Dot(target,dir),0.f,distance);
                     if(!spectator && !respawn && LenSq(target-nearest)<=BodyRadius*BodyRadius) {
-                        TakeDamage(1);
+                        TakeDamage(1,-dir);
                         p.life=p.fuse;
                     } else if(wall) p.life=p.fuse;
                     p.pos+=dir*distance;

@@ -884,7 +884,7 @@ void App::SetPaused(bool value)
     if(paused==value) return;
     paused=value;
     menu.address={};
-    if(paused) console.Close();
+    if(paused) { console.Close(); CancelTrigger(); }
     chat.open=false;
     emotes.Cancel();
     audio.SetPaused(paused);

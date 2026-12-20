@@ -195,7 +195,10 @@ void App::DrawHUD()
     // Reference height is 900px. In tall windows protect the space between
     // the tenth heart and the clock; in small windows keep labels legible.
     const float s = std::min({std::max(height / 900, .72f), width / 760, height / 480});
-    if(!spectator) Meters(*this, s);
+    if(!spectator) {
+        r.HurtEdges(std::clamp(hurtFlash/.18f,0.f,1.f));
+        Meters(*this,s);
+    }
     if(showFps) {
         constexpr float bg[]={.043f,.082f,.136f,.48f};
         constexpr float ice[]={.80f,.94f,1,1};
@@ -274,7 +277,42 @@ void App::DrawHUD()
         const auto hint=HookTarget();
         const float *color=hint==HookHint::Terrain ? nearColor : hint==HookHint::Character ? peerColor :
                            hint==HookHint::Far ? farColor : white;
-        Icon(r,SightFor(weapon).cursor,width*.5f,height*.5f,diameter,diameter,hit>0 ? tint : color);
+        const float cx=width*.5f,cy=height*.5f;
+        Icon(r,SightFor(weapon).cursor,cx,cy,diameter,diameter,color);
+        // Leave the center and hook indicator unobstructed.
+        const bool frag=fragFlash>0;
+        const float pulse=frag ? fragFlash/.26f : hit;
+        if(pulse>0) {
+            const float gap=(20+6*pulse)*s,span=(frag ? 13.f : 10.f)*s;
+            const float fade=std::min(1.f,pulse*2);
+            for(float x:{-1.f,1.f}) for(float y:{-1.f,1.f}) {
+                r.HudLine(cx+x*gap,cy+y*gap,x*span,y*span,6*s,Color::Hex(0x16172a,.85f*fade));
+                r.HudLine(cx+x*gap,cy+y*gap,x*span,y*span,3*s,Color::Hex(frag ? 0xffb42c : 0xffffff,fade));
+            }
+        }
+        // Longer recoveries close toward the center. Gold marks the tap window.
+        const float period=attackAge+fireCooldown;
+        if(!respawn && fireCooldown>0 && period>=.24f && period<2.f && !module::Charged(weapon)) {
+            const float remaining=fireCooldown/period;
+            const float y=cy+36*s;
+            const float ready[]={1,.78f,.3f,.96f}, waiting[]={.92f,.95f,1,.8f};
+            r.RoundRect(cx-24*s,y-1*s,48*s,5*s,2.5f*s,ink);
+            for(float side:{-1.f,1.f}) {
+                const float w=22*s*(1-remaining);
+                r.RoundRect(cx+(side<0 ? -22*s : 22*s-w),y,w,3*s,1.5f*s,
+                            fireCooldown<=.08001f && ammo[weapon]!=0 ? ready : waiting);
+            }
+        }
+        if(threatTime>0 && !respawn) {
+            const float a=std::atan2(threatDirection.x,-threatDirection.z)-yaw;
+            const float dx=std::sin(a),dy=-std::cos(a);
+            const float alpha=std::min(1.f,threatTime*4);
+            for(float side:{-1.f,1.f}) {
+                const float x=(dx*10+dy*side*13)*s,y=(dy*10-dx*side*13)*s;
+                r.HudLine(cx+dx*78*s,cy+dy*78*s,-x,-y,8*s,Color::Hex(0x381524,.8f*alpha));
+                r.HudLine(cx+dx*78*s,cy+dy*78*s,-x,-y,5*s,Color::Hex(0xff493d,alpha));
+            }
+        }
         if(hint!=HookHint::None) {
             const float x=width*.5f,y=height*.5f+diameter*.57f;
             r.RoundRect(x-8*s,y-1*s,16*s,5*s,2.5f*s,ink);

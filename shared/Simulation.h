@@ -31,6 +31,9 @@ struct Simulation {
 
     float health{10}, armor{}, fireCooldown{}, hurtFlash{}, respawn{};
     float attackAge{100}, hitConfirm{}, stride{};
+    float fragFlash{}, threatTime{};
+    V3 threatDirection{};
+    void CancelTrigger() { queuedFire=false; charge=0; }
     bool hammerFromLeft{};
     int kills{}, weapon{Hammer};
     // -1 is unlimited; an empty owned slot (0) is not a missing slot.
@@ -115,6 +118,7 @@ private:
     };
 
     int wheelRemainder{};
+    bool queuedFire{};
     float recharge{}, hazardDelay{};
     void Sound(Cue cue,V3 point,float gain=1.f);
 
@@ -131,7 +135,7 @@ private:
     void UpdatePickups(float dt);
     void UpdateTimers(float dt);
     void HitBot(int index, float damage, V3 point, bool environmental=false);
-    void TakeDamage(float amount);
+    void TakeDamage(float amount,V3 from={});
     void CastBeam(V3 origin, V3 direction, float remaining, bool allowBounce, float age = 0);
     void UpdateBeams(float dt);
     void Explode(V3 at);

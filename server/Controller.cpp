@@ -55,6 +55,7 @@ bool Controls(Room::Seat &seat,const Words &args)
 
     Simulation &s=seat.game;
     seat.typing=(mask&2048)!=0;
+    if(seat.typing) s.CancelTrigger();
     InputFrame &in=s.inputFrame;
     s.yaw=yaw;
     s.pitch=pitch;

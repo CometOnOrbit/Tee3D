@@ -233,6 +233,59 @@ void Scatter()
     for(const auto &line:s.tracers) CHECK(line.end.z>=-4.01f);
 }
 
+void TriggerResponse()
+{
+    for(int hz:{30,50,60,120,240}) {
+        Simulation s;
+        s.InitWorld();
+        s.bots.clear();
+        s.GrantAll();
+        s.Select(Flamer);
+        s.inputFrame.mouseDown[0]=true;
+        for(int i=0;i<2*hz;++i) s.Step(1.f/hz);
+        // Nominal interval is 95 ms. First shot is at the first frame.
+        const int expected=1+int((2.f-1.f/hz)/.095f);
+        CHECK(MaxAmmo(Flamer)-s.ammo[Flamer]==expected);
+    }
+    Simulation s;
+    auto tap=[&](float remaining) {
+        s.InitWorld();
+        s.GrantAll();
+        s.Select(Shotgun);
+        s.fireCooldown=remaining;
+        s.inputFrame.mousePressed[0]=true;
+        s.Step(.01f);
+        s.inputFrame={};
+        CHECK(s.ammo[Shotgun]==MaxAmmo(Shotgun));
+    };
+    tap(.075f);
+    for(int i=0;i<80;i++) s.Step(.01f);
+    CHECK(s.ammo[Shotgun]==MaxAmmo(Shotgun)-1);
+    tap(.12f);
+    s.Step(.07f);
+    s.Step(.07f);
+    CHECK(s.ammo[Shotgun]==MaxAmmo(Shotgun));
+    tap(.07f);
+    s.Select(Gun);
+    s.Step(.08f);
+    CHECK(s.ammo[Gun]==MaxAmmo(Gun) && s.ammo[Shotgun]==MaxAmmo(Shotgun));
+    tap(.045f);
+    s.CancelTrigger();
+    s.Step(.05f);
+    CHECK(s.ammo[Shotgun]==MaxAmmo(Shotgun));
+    s.InitWorld();
+    s.GrantAll();
+    s.bots[0].health=1;
+    s.Select(Rifle);
+    s.Fire();
+    CHECK(s.kills==1 && s.fragFlash>0 && s.hitConfirm>0);
+    s.shots.push_back({{1.8f,1,0},{-30,0,0},0,1,-1,Gun});
+    s.Step(.05f);
+    CHECK(s.threatDirection.x>.99f && s.threatTime>0 && s.hurtFlash>0);
+    for(int i=0;i<80;i++) s.Step(.01f);
+    CHECK(!s.threatTime && !s.fragFlash && !s.hitConfirm);
+}
+
 void Timing()
 {
     for(int hz:{30,50,60,120,240}) {
@@ -301,6 +354,7 @@ int main()
     Laser();
     Shock();
     Scatter();
+    TriggerResponse();
     Timing();
     for(int fps:{30,60,120,240})
         for(bool first:{false,true})

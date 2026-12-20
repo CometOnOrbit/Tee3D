@@ -79,6 +79,8 @@ void Simulation::SpawnPlayer()
     player=arena.spawn;
     velocity={};
     health = 10;
+    CancelTrigger();
+    fragFlash=threatTime=hitConfirm=hurtFlash=0;
     hazardDelay = chill = armor = respawn = stride = fireCooldown = recharge = 0;
     attackAge = 100;
     hammerFromLeft = false;
@@ -110,6 +112,8 @@ void Simulation::UpdateTimers(float dt)
     Countdown(fireCooldown, dt);
     Countdown(hurtFlash, dt);
     Countdown(hitConfirm, dt);
+    Countdown(fragFlash,dt);
+    Countdown(threatTime,dt);
     for(Effect& effect : effects)
         effect.age += dt;
     std::erase_if(effects, [](const Effect& effect) {
@@ -222,10 +226,12 @@ void Simulation::Step(float dt)
 {
     sounds.clear();
     ReadControls();
-    // Carry only the part of a held trigger's tick after the cooldown.
-    // Otherwise a 125 ms repeat becomes 140 ms on a 50 Hz room.
-    const float carry=weapon==Gun && inputFrame.mouseDown[0] && !inputFrame.mousePressed[0] &&
-        fireCooldown>0 ? std::max(0.f,dt-fireCooldown) : 0.f;
+    // A held trigger or queued tap was already waiting for the deadline.
+    // Never backdate a new press, or subtract idle time from the next shot.
+    const bool repeating=inputFrame.mouseDown[0] && !inputFrame.mousePressed[0];
+    const int previousWeapon=weapon;
+    const float carry=(repeating || queuedFire) && fireCooldown>0 ?
+        std::max(0.f,dt-fireCooldown) : 0.f;
     UpdateTimers(dt);
     if(advanceWorld) {
         UpdateBots(dt);
@@ -252,13 +258,20 @@ void Simulation::Step(float dt)
     UpdatePickups(dt);
     // A moving player's rendered pose and input ray must use the same frame.
     SyncCamera();
-    const bool trigger=inputFrame.mouseDown[0] || inputFrame.mousePressed[0];
-    if(module::Charged(weapon) && !spectator && !respawn && !fireCooldown && ammo[weapon]!=0) {
+    // One tap in the last 80 ms of recovery survives release. Charge
+    // weapons must still be held explicitly and fire only on release.
+    if(spectator || respawn) { CancelTrigger(); return; }
+    if(inputFrame.mousePressed[0] && fireCooldown>0 && fireCooldown<=.08001f &&
+       !module::Charged(weapon) && ammo[weapon]!=0) queuedFire=true;
+    const bool trigger=inputFrame.mouseDown[0] || inputFrame.mousePressed[0] || queuedFire;
+    if(module::Charged(weapon) && !fireCooldown && ammo[weapon]!=0) {
         if(trigger) charge=std::min(module::ChargeTime(weapon),charge+dt);
         else if(charge>0) Fire();
-    } else if(!spectator && !respawn && !fireCooldown && trigger) {
+    } else if(!fireCooldown && trigger) {
+        queuedFire=false;
         Fire();
-        if(weapon==Gun) fireCooldown=std::max(0.f,fireCooldown-carry);
+        if(previousWeapon==weapon && !module::Charged(weapon) && attackAge==0)
+            fireCooldown=std::max(0.f,fireCooldown-carry);
     }
 }
 

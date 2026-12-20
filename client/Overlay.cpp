@@ -146,6 +146,39 @@ void Renderer::UiQuad(Shader shader, ID3D11ShaderResourceView *texture, float x,
     uiRuns.back().count += 6;
 }
 
+void Renderer::HudLine(float x,float y,float dx,float dy,float thickness,Color tint)
+{
+    const float length=std::hypot(dx,dy);
+    if(length<.01f || tint.a<=0 || thickness<=0) return;
+    const auto start=uiVertices.size();
+    UiQuad(Shader::Round,nullptr,0,0,length,thickness,tint,
+           {length*.5f,thickness*.5f,thickness*.5f},{0,0,1,1});
+    for(size_t i=start;i<uiVertices.size();i++) {
+        auto &v=uiVertices[i];
+        const float offset=(v.v-.5f)*thickness/length;
+        v.position={(x+v.u*dx-offset*dy)*2/width-1,1-(y+v.u*dy+offset*dx)*2/height,0};
+    }
+}
+
+void Renderer::HurtEdges(float amount)
+{
+    if(amount<=0) return;
+    const float w=float(width),h=float(height),band=h*.095f;
+    auto strip=[&](float x,float y,float sx,float sy,bool vertical,bool reverse) {
+        const auto start=uiVertices.size();
+        UiQuad(Shader::Round,nullptr,x,y,sx,sy,Color::Hex(0xf03127,.38f*amount),
+               {sx*.5f,sy*.5f,0},{0,0,1,1});
+        for(size_t i=start;i<uiVertices.size();i++) {
+            auto &v=uiVertices[i];
+            if(((vertical ? v.v : v.u)>.5f)!=reverse) v.color.a=0;
+        }
+    };
+    strip(0,0,w,band,true,false);
+    strip(0,h-band,w,band,true,true);
+    strip(0,0,band,h,false,false);
+    strip(w-band,0,band,h,false,true);
+}
+
 void Renderer::MenuShade()
 {
     const float w=width*.68f,h=float(height);

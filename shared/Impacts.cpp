@@ -69,7 +69,7 @@ void Simulation::Explode(V3 at)
     if(spectator || respawn>0) return;
     const int damage=apply(player,velocity);
     if(velocity.y>0) grounded=false;
-    if(damage>0) TakeDamage(float(std::max(1,damage/2)));
+    if(damage>0) TakeDamage(float(std::max(1,damage/2)),at-player);
 }
 
 } // namespace tee

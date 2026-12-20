@@ -81,6 +81,8 @@ public:
 
     void Rect(float x, float y, float w, float h, float r, float g, float b, float a = 1);
     void MenuShade();
+    void HudLine(float x,float y,float dx,float dy,float thickness,Color tint);
+    void HurtEdges(float amount);
     void RoundRect(float x, float y, float w, float h, float radius, const float color[4]);
     void SpriteUI(const Texture &tex, float x, float y, float w, float h,
                   float u0, float v0, float u1, float v1, const float color[4]);

@@ -93,7 +93,7 @@ void App::UpdateCamera()
 
 void App::SetConsole(bool visible)
 {
-    if(visible) menu.address={};
+    if(visible) { menu.address={}; CancelTrigger(); }
     if(visible && !console.open) console.Toggle();
     if(!visible && console.open) console.Close();
     emotes.Cancel();
@@ -175,6 +175,7 @@ void App::UpdateInput(float dt)
         const bool typing=chat.open;
         if(!typing && inputFrame.keysPressed['T']) {
             inputFrame={};
+            CancelTrigger();
             chat.open=true;
             emotes.Cancel();
             input.SetGameplayCapture(false);
@@ -240,6 +241,7 @@ void App::UpdateInput(float dt)
     else emotes.Update(inputFrame,dt);
     if(network.Connected()) {
         messageTime=std::max(0.f,messageTime-dt);
+        fragFlash=std::max(0.f,fragFlash-dt);
         const int before=weapon;
         ReadControls();
         if(before!=weapon) pendingSlot=weapon+1;
