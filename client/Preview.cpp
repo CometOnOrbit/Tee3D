@@ -349,6 +349,22 @@ HRESULT Gallery(App &app, const std::filesystem::path &folder, bool full, std::o
     app.Fire();
     advance(2);
     CAPTURE(shot("scatter.png"));
+    app.InitWorld(ArenaId::DM1);
+    app.profile.name="Orbit";
+    app.outfit={};
+    app.EnterHome(false);
+    app.homeTime=1;
+    CAPTURE(app.r.Resize(1280,720));
+    CAPTURE(shot("home.png"));
+    app.menu.page=Menu::Start;
+    CAPTURE(shot("start.png"));
+    app.startMap=ArenaId::Baseplate;
+    CAPTURE(shot("training.png"));
+    app.menu.page=Menu::Online;
+    CAPTURE(shot("online.png"));
+    app.EnterHome(true);
+    CAPTURE(app.r.Resize(800,600));
+    CAPTURE(shot("resume.png"));
 #undef CAPTURE
     return S_OK;
 }

@@ -59,6 +59,7 @@ void DrawBeam(Renderer &r, const Beam &beam);
 void DrawHook(Renderer &r, const Actor &actor);
 V3 HookHand(const Actor &actor);
 void DrawShadows(Renderer &r, const Simulation &game);
+void DrawTitleIsland(Renderer &r);
 void DrawLandscape(Renderer &r, const Simulation &game);
 
 } // namespace tee::art

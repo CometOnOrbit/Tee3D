@@ -384,6 +384,29 @@ struct Landscape {
 
 } // namespace
 
+void DrawTitleIsland(Renderer &r)
+{
+    if(!r.titleIsland.vertices) {
+        Arena map;
+        map.solids={{{-3,-2,-3},{3,0,1.5f}},{{-10,-3,-10},{-4,-.5f,-6}}};
+        Landscape scene(map);
+        scene.Island(0);
+        scene.Island(1);
+        scene.Mountains(19,-3);
+        scene.Tree({2.1f,0,-1.7f},.82f,X);
+        scene.Tree({-5,-.5f,-8},1.15f,-X);
+        scene.Crown({-1.8f,0,-.7f},.58f,Color::Hex(0x87bf39));
+        scene.Flower({1.28f,0,.53f},Color::Hex(0xff7451));
+        scene.Flower({1.58f,0,.64f},Color::Hex(0xfff6ce));
+        scene.Tuft({-.98f,0,.77f},.24f);
+        if(FAILED(r.CreateMesh(r.titleIsland,scene.vertices))) {
+            r.error="Could not upload title scene";
+            return;
+        }
+    }
+    r.Draw(r.titleIsland,M4::Identity(),{},0,Paint::Flat);
+}
+
 void DrawLandscape(Renderer &r, const Simulation &game)
 {
     if(game.arena.id!=ArenaId::DM1) return;

@@ -25,6 +25,69 @@ void CharacterCycle()
     }
 }
 
+void HomeFlow()
+{
+    tee::App app;
+    app.InitWorld(tee::ArenaId::DM1);
+    app.r.width=1280;
+    app.r.height=720;
+    auto key=[&](int k) {
+        app.inputFrame={};
+        app.inputFrame.keysPressed[k]=true;
+        app.UpdateInput(.01f);
+    };
+    auto click=[&](int x,int y) {
+        app.inputFrame={};
+        app.inputFrame.cursorX=x;
+        app.inputFrame.cursorY=y;
+        app.inputFrame.mousePressed[0]=true;
+        app.UpdateInput(.01f);
+    };
+    app.EnterHome(false);
+    CHECK(app.home && app.paused && !app.profile.open);
+    key(VK_RETURN);
+    CHECK(app.profile.open && app.menu.page==tee::Menu::Start);
+    key(VK_ESCAPE);
+    CHECK(!app.profile.open && app.menu.page==tee::Menu::Home);
+    app.profile.name="Pilot";
+    click(233,389);
+    CHECK(app.menu.page==tee::Menu::Online);
+    click(473,296);
+    CHECK(app.menu.address.focused);
+    app.inputFrame={};
+    app.inputFrame.text="invalid";
+    app.UpdateInput(.01f);
+    click(945,296);
+    CHECK(app.menu.address.focused && !app.network.Connecting());
+    key(VK_ESCAPE);
+    CHECK(!app.menu.address.focused && app.menu.page==tee::Menu::Online);
+    key(VK_ESCAPE);
+    key('I');
+    CHECK(app.menu.page==tee::Menu::Backpack);
+    key(VK_ESCAPE);
+    click(234,315);
+    CHECK(app.menu.page==tee::Menu::Start);
+    click(230,336);
+    click(230,421);
+    click(230,481);
+    CHECK(app.startMap==tee::ArenaId::Baseplate && app.arena.id==tee::ArenaId::DM1);
+    CHECK(app.time==0 && !app.trainingBots && app.allWeapons);
+    click(233,594);
+    CHECK(!app.home && !app.paused && app.arena.id==tee::ArenaId::Baseplate);
+    CHECK(app.bots.empty() && app.Owns(tee::Grenade) && app.shots.empty());
+    app.kills=7;
+    key(VK_ESCAPE);
+    click(640,310);
+    CHECK(app.home && app.canResume);
+    key(VK_RETURN);
+    CHECK(!app.home && !app.paused && app.kills==7);
+    app.EnterHome(true);
+    key(VK_ESCAPE);
+    CHECK(app.menu.page==tee::Menu::Quit);
+    key(VK_ESCAPE);
+    CHECK(app.home && app.menu.page==tee::Menu::Home);
+}
+
 void FrozenScene()
 {
     tee::App app;
@@ -326,6 +389,7 @@ void RosterChanges()
 int main()
 {
     CharacterCycle();
+    HomeFlow();
     FrozenScene();
     PointerMenu();
     AddressInput();

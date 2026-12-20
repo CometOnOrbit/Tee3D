@@ -123,6 +123,123 @@ class PauseMenu {
             Fill({211+length/scale,205,2,24},gold,1);
     }
 
+    bool Tile(Box b, std::string_view label, bool primary=false, float size=22)
+    {
+        constexpr float amber[]={1,.73f,.19f,1},sun[]={1,.86f,.42f,1};
+        constexpr float navy[]={.053f,.123f,.205f,.94f},blue[]={.08f,.31f,.45f,1};
+        constexpr float edge[]={.69f,.36f,.065f,1},shadow[]={.02f,.05f,.12f,.72f};
+        const bool hot=Over(b);
+        Fill({b.x,b.y+4,b.w,b.h},primary ? edge : shadow,11);
+        Fill(b,primary ? (hot ? sun : amber) : (hot ? blue : navy),11);
+        Text(b,label,size,primary ? ink : white);
+        return !paint && hot && app.inputFrame.mousePressed[0];
+    }
+
+    void Front()
+    {
+        const bool enter=!paint && app.inputFrame.keysPressed[VK_RETURN];
+        constexpr float mint[]={.45f,1,.86f,1},amber[]={1,.77f,.22f,1},shade[]={.02f,.07f,.16f,.9f};
+        if(menu.page==Menu::Home || menu.page==Menu::Start) {
+            scale=std::min(r.width/1280.f,r.height/720.f);
+            left=.075f*r.width;
+            top=(r.height-720*scale)*.5f;
+            if(paint) r.MenuShade();
+            if(menu.page==Menu::Home) {
+                const float right=(r.width-left)/scale-45;
+                const auto &name=app.profile.name;
+                const float w=std::clamp(r.MeasureText(name,19*scale)/scale+132,172.f,490.f);
+                if(Tile({right-w,32,w,44},name.empty() ? "设置昵称" : name+"   /   改名",false,19)) {
+                    app.profile.Edit();
+                    return;
+                }
+                const float y=app.canResume ? 31.f : 70.f;
+                if(paint) {
+                    const float size=164*scale;
+                    const float origin=left+(400*scale-r.MeasureText("TEE3D",size))*.5f;
+                    const float x=origin+r.MeasureText("TEE",size);
+                    for(int offset:{7,0}) {
+                        r.Label(origin,top+(y-19+offset)*scale,size,"TEE",offset ? shade : white,4*scale);
+                        r.Label(x,top+(y-19+offset)*scale,size,"3D",offset ? shade : amber,4*scale);
+                    }
+                }
+                Fill({2,y+158,85,4},mint,2);
+                Text({87,y+141,226,36},"N I N S L A S H",24,mint);
+                Fill({313,y+158,85,4},mint,2);
+                float row=y+222;
+                if(app.canResume) {
+                    if(Tile({0,row,400,62},"继续游戏",true,28) || enter) { app.PlayLocal(true); return; }
+                    row+=76;
+                }
+                if(Tile({0,row,400,62},app.canResume ? "新建本地对局" : "开始游戏",!app.canResume,28) || enter) {
+                    menu.page=Menu::Start;
+                    if(name.empty()) app.profile.Edit();
+                    return;
+                }
+                if(Tile({0,row+76,400,58},"联机对战",false,25)) {
+                    menu.page=Menu::Online;
+                    if(name.empty()) app.profile.Edit();
+                    return;
+                }
+                if(Tile({0,row+151,140,53},"角色换装")) {
+                    menu.page=Menu::Wardrobe;
+                    menu.draft=app.outfit;
+                }
+                if(Tile({151,row+151,119,53},"背包")) app.OpenPack();
+                if(Tile({281,row+151,119,53},"武器库")) { menu.page=Menu::Armory; menu.angle=.24f; }
+                if(Tile({0,row+219,112,49},"设置",false,20)) menu.page=Menu::Settings;
+                if(Tile({123,row+219,154,49},"操作指南",false,20)) menu.page=Menu::Guide;
+                if(Tile({288,row+219,112,49},"退出",false,20)) menu.page=Menu::Quit;
+                Text({0,657,400,30},std::string("TEE 3D   /   ")+Version,17,cream,0);
+            } else {
+                if(Tile({0,45,145,43},"返回主页",false,19)) { app.SetPaused(false); return; }
+                Text({0,114,440,70},"本地练习",49,white,0);
+                Text({0,197,440,32},"选择地图",22,mint,0);
+                const bool dm=app.startMap==ArenaId::DM1;
+                if(Tile({0,242,420,57},"DM1    /    空岛",dm)) app.startMap=ArenaId::DM1;
+                if(Tile({0,313,420,57},"Baseplate    /    训练场",!dm)) app.startMap=ArenaId::Baseplate;
+                if(Tile({0,401,420,52},app.trainingBots ? "训练机器人         开启" : "训练机器人         关闭"))
+                    app.trainingBots=!app.trainingBots;
+                if(Tile({0,467,420,52},app.allWeapons ? "出生装备         全部武器" : "出生装备         标准装备"))
+                    app.allWeapons=!app.allWeapons;
+                if(Tile({0,565,420,65},"进入游戏",true,28) || enter) app.PlayLocal(false);
+                Text({0,644,420,32},app.canResume ? "进入后将替换当前本地对局" : "Enter  进入游戏       Esc  返回",18,cream);
+            }
+            return;
+        }
+        if(paint) r.Rect(0,0,float(r.width),float(r.height),.02f,.06f,.13f,.65f);
+        if(Tile({0,0,162,40},"返回主页",false,19)) { app.SetPaused(false); return; }
+        if(menu.page==Menu::Online) {
+            Fill({0,77,width,255},shade,15);
+            Text({28,98,800,60},"联机对战",34,white,0);
+            const bool pending=app.network.Connecting();
+            if(!pending) AddressField();
+            else Text(addressBox,"正在连接服务器…");
+            Text({28,260,775,40},app.network.Status(),20,mint,0);
+            Text({695,260,387,40},"IPv4   /   默认端口 21451",19,cream,1);
+            if(Tile(connectBox,pending ? "取消连接" : "连接服务器",true) || (enter && !pending)) {
+                if(pending) app.DisconnectRoom();
+                else SubmitAddress(app);
+            }
+        } else if(menu.page==Menu::Quit) {
+            Fill({270,165,556,222},shade,18);
+            Text({270,198,556,57},"确定退出游戏？",32);
+            if(Tile({313,291,215,52},"取消")) app.SetPaused(false);
+            if((Tile({568,291,215,52},"退出游戏",true) || enter) && app.hwnd) PostMessageW(app.hwnd,WM_CLOSE,0,0);
+        } else if(menu.page==Menu::Guide) {
+            Fill({147,65,802,488},shade,16);
+            Text({147,89,802,62},"操作指南",34);
+            constexpr const char *keys[]={"W A S D","空格","鼠标左键 / 右键","滚轮","I  /  F9","F5  /  F6  /  F7","Tab  /  Esc","T"};
+            constexpr const char *tips[]={"移动","跳跃，空中再按一次二段跳","使用武器 / 发射钩索","切换武器","打开背包 / 武器库","切换视角","查看战况 / 暂停菜单","联机聊天"};
+            for(int i=0;i<8;i++) {
+                Text({197,157+i*46.f,235,42},keys[i],22,mint,0);
+                Text({480,157+i*46.f,454,42},tips[i],22,white,0);
+            }
+        } else if(menu.page==Menu::Settings) Settings();
+        else if(menu.page==Menu::Wardrobe) Wardrobe();
+        else if(menu.page==Menu::Armory) Armory();
+        else if(menu.page==Menu::Backpack) Backpack();
+    }
+
     void GamePage()
     {
         Panel(67,69,"游戏选项");
@@ -153,6 +270,10 @@ class PauseMenu {
         if(status.empty()) status=online ? "已连接" : pending ? "正在连接" : "本地游玩";
         Text({28,241,785,31},std::string(status)+(online ? (app.network.Udp() ? "    UDP" : "    TCP") : ""),21,white,0);
         Text({0,287,width,26},std::string("Tee 3D   ")+Version,19,white,1);
+        if(Button({365,334,366,47},online ? "断开并返回主菜单" : "返回主菜单")) {
+            app.EnterHome(!online || app.canResume);
+            return;
+        }
         if(Button(connectBox,online ? "断开连接" : pending ? "取消连接" : "连接服务器")) {
             if(online || pending) app.DisconnectRoom();
             else SubmitAddress(app);
@@ -390,12 +511,17 @@ class PauseMenu {
         Text({410,398,654,39},tips[w-ArcPistol],22,gold,0);
         Text({410,443,654,33},online ? "联机时需先拾取武器，绿色表示已拥有" :
              "本地练习可直接装备，按对应键或滚轮切换",19,cream,0);
-        if(Button({410,498,180,42},"返回")) menu.page=Menu::Game;
+        if(Button({410,498,180,42},"返回")) {
+            if(app.home) app.SetPaused(false);
+            else menu.page=Menu::Game;
+            return;
+        }
         const bool enabled=!app.spectator && app.respawn<=0 && (!online || app.Owns(w));
         if(Button({602,498,466,42},app.spectator ? "旁观中" : app.respawn>0 ? "等待重生" :
                   !enabled ? "尚未拾取" : online || Melee(w) ? "装备" : "装备并补满弹药",false,enabled,21,teal)) {
             if(!online) app.ammo[w]=MaxAmmo(w);
             app.Select(w);
+            if(app.home && !app.canResume) app.allWeapons=true;
             if(online) app.pendingSlot=w+1;
             app.SetPaused(false);
         }
@@ -480,7 +606,7 @@ class PauseMenu {
         }
         if(Button({410,505,157,40},"撤销修改",false,true,20)) look=bot ? app.botOutfits[menu.botSlot] : app.outfit;
         if(Button({579,505,157,40},"恢复默认",false,true,20)) look=bot ? App::DefaultBot(menu.botSlot) : Outfit{};
-        if(Button({748,505,321,40},"应用并返回游戏",false,true,21,teal)) {
+        if(Button({748,505,321,40},app.home ? "应用并返回主页" : "应用并返回游戏",false,true,21,teal)) {
             if(bot) app.botOutfits[menu.botSlot]=look;
             else app.ApplyOutfit(look);
             app.SaveOutfits();
@@ -651,8 +777,10 @@ public:
     void Run()
     {
         if(scale<=0) return;
+        if(app.home) top=(r.height-600*scale)*.5f;
         if(!paint && app.inputFrame.mousePressed[0] && !Over(addressBox) && !Over(connectBox))
             menu.address={};
+        if(app.home) { Front(); return; }
         if(paint) r.Rect(0,0,float(r.width),float(r.height),.10f,.06f,.025f,.12f);
         if(Button({(r.width-left)/scale-40,-53,40,39},"X",false,true,25,tab)) {
             app.SetPaused(false);
@@ -680,6 +808,7 @@ public:
         case Menu::Wardrobe: Wardrobe(); break;
         case Menu::Armory: Armory(); break;
         case Menu::Backpack: Backpack(); break;
+        default: break;
         }
     }
 };
@@ -689,6 +818,13 @@ public:
 void App::SetPaused(bool value)
 {
     if(profile.open && !value) return;
+    if(home && !value) {
+        if(network.Connecting()) DisconnectRoom();
+        menu={};
+        menu.page=Menu::Home;
+        inputFrame={};
+        return;
+    }
     if(paused==value) return;
     paused=value;
     menu.address={};
@@ -705,7 +841,7 @@ void App::SetPaused(bool value)
 void App::UpdatePause()
 {
     auto &field=menu.address;
-    if(menu.page!=Menu::Game || network.Connected() || network.Connecting()) field={};
+    if((menu.page!=Menu::Game && menu.page!=Menu::Online) || network.Connected() || network.Connecting()) field={};
     if(field.focused) {
         const auto &keys=inputFrame.keysPressed;
         if(keys[VK_ESCAPE]) { field={}; return; }
@@ -717,6 +853,15 @@ void App::UpdatePause()
             EditLine(hwnd,inputFrame,field.draft);
         }
         if(keys[VK_RETURN]) { SubmitAddress(*this); return; }
+    }
+    if(home && inputFrame.keysPressed[VK_ESCAPE]) {
+        if(menu.page==Menu::Home) menu.page=Menu::Quit;
+        else SetPaused(false);
+        return;
+    }
+    if(home && (menu.page==Menu::Online || menu.page==Menu::Quit)) {
+        PauseMenu(*this,false).Run();
+        return;
     }
     if(inputFrame.keysPressed['I']) {
         if(menu.page==Menu::Backpack) SetPaused(false);
@@ -734,7 +879,8 @@ void App::UpdatePause()
         return;
     }
     if(!inputFrame.mouseDown[0] || inputFrame.mousePressed[0]) menu.dragging=Menu::None;
-    if(inputFrame.keysPressed[VK_RETURN]) SetPaused(false);
+    if(home && inputFrame.keysPressed[VK_RETURN]) PauseMenu(*this,false).Run();
+    else if(inputFrame.keysPressed[VK_RETURN]) SetPaused(false);
     else if(vote.active && !vote.choice && menu.page==Menu::Vote &&
             (inputFrame.keysPressed[VK_F3] || inputFrame.keysPressed[VK_F4]))
         CastVote(inputFrame.keysPressed[VK_F3]);

@@ -71,6 +71,12 @@ struct App : Simulation {
     void LoadSettings();
     void SaveSettings() const;
     bool paused{}, muted{};
+    bool home{}, canResume{}, trainingBots{true}, allWeapons{};
+    float homeTime{};
+    ArenaId startMap{ArenaId::DM1};
+    void EnterHome(bool resume);
+    void PlayLocal(bool resume);
+    void DrawHome();
 
     void SetConsole(bool visible);
     void SetPaused(bool value);

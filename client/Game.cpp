@@ -103,12 +103,63 @@ void App::SetConsole(bool visible)
     audio.SetPaused(visible || paused);
 }
 
+void App::EnterHome(bool resume)
+{
+    if(network.Connected() || network.Connecting()) DisconnectRoom();
+    SetPaused(true);
+    audio.SetPaused(true);
+    profile.open=false;
+    home=true;
+    canResume=resume;
+    menu={};
+    menu.page=Menu::Home;
+    inputFrame={};
+}
+
+void App::PlayLocal(bool resume)
+{
+    if(!resume) {
+        const int mode=ViewMode(), selected=weapon;
+        const float sens=sensitivity, zoom=cameraDistance;
+        InitWorld(startMap);
+        Install(blueprints);
+        if(allWeapons) GrantAll();
+        if(Owns(selected)) Select(selected);
+        if(!trainingBots) bots.clear();
+        sensitivity=sens;
+        ChangeView(false,zoom);
+        SetViewMode(mode);
+        following=-1;
+        followFirst=false;
+        localAdmin=false;
+        pendingSlot=0;
+        vote={};
+        chat={};
+        emotes={};
+    }
+    home=false;
+    canResume=true;
+    menu={};
+    SetPaused(false);
+    UpdateCamera();
+}
+
 void App::UpdateInput(float dt)
 {
     network.Poll(*this);
     if(profile.open) {
         if(network.Connected()) network.Controls(*this,true);
         profile.Update(*this);
+        return;
+    }
+    if(home) {
+        homeTime+=dt;
+        if(network.Connected()) {
+            home=false;
+            menu={};
+            SetPaused(false);
+            UpdateCamera();
+        } else UpdatePause();
         return;
     }
     if(!paused && !console.open) {

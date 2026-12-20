@@ -46,9 +46,63 @@ void Renderer::PreviewOutfit(const Menu &menu, const module::Pack &pockets)
     cameraRight=oldRight; cameraUp=oldUp; cameraForward=oldForward;
 }
 
+void App::DrawHome()
+{
+    using namespace art;
+    const auto view=r.view, proj=r.proj;
+    const V3 eye=r.eye,right=r.cameraRight,up=r.cameraUp,forward=r.cameraForward;
+    const float aspect=float(r.width)/r.height;
+    const float distance=std::max(1.f,1.55f/aspect);
+    r.Begin(homeTime);
+    if(menu.page==Menu::Start) {
+        // Preview a fresh map without touching a suspended match.
+        static Simulation preview;
+        if(preview.pickups.empty() || preview.arena.id!=startMap) preview.InitWorld(startMap);
+        const bool plate=startMap==ArenaId::Baseplate;
+        const V3 target=plate ? V3{0,1,-5} : V3{0,15,0};
+        r.View(target+(plate ? V3{8,6,13} : V3{47,39,75})*distance,target);
+        r.proj=Perspective(49*PI/180,aspect,.055f,650);
+        r.proj.m[2][0]=.36f;
+        r.DrawBackdrop(plate);
+        DrawLandscape(r,preview);
+        DrawPickups(r,preview);
+        if(trainingBots) for(size_t i=0;i<preview.bots.size();++i) {
+            Actor a{};
+            a.at=preview.bots[i].pos;
+            a.heading=preview.bots[i].yaw;
+            a.look={std::sin(a.heading),0,-std::cos(a.heading)};
+            a.outfit=botOutfits[i%botOutfits.size()];
+            a.clock=homeTime;
+            DrawActor(r,a);
+        }
+    } else {
+        r.View({0,1.55f,5.f*distance},{0,1.f,0});
+        r.proj=Perspective(40*PI/180,aspect,.055f,650);
+        r.proj.m[2][0]=.4f;
+        r.DrawBackdrop(false);
+        DrawTitleIsland(r);
+        Actor hero{};
+        hero.outfit=outfit;
+        hero.heading=PI+.46f+.1f*std::sin(homeTime);
+        hero.look={std::sin(hero.heading),.04f,-std::cos(hero.heading)};
+        hero.clock=homeTime;
+        hero.held=Weapon(weapon);
+        r.Shadow({0,.01f,0},1,.7f,.45f);
+        DrawActor(r,hero);
+    }
+    if(profile.open) profile.Draw(*this);
+    else DrawPause();
+    r.FlushUI();
+    if(!profile.open && (menu.page==Menu::Wardrobe || menu.page==Menu::Armory ||
+       (menu.page==Menu::Backpack && !menu.stock))) r.PreviewOutfit(menu,blueprints);
+    r.view=view; r.proj=proj; r.eye=eye;
+    r.cameraRight=right; r.cameraUp=up; r.cameraForward=forward;
+}
+
 void App::DrawScene(bool hud)
 {
     using namespace art;
+    if(home) { DrawHome(); return; }
     r.Begin(time);
     const bool plate=arena.id==ArenaId::Baseplate;
     r.DrawBackdrop(plate);

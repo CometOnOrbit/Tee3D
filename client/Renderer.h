@@ -54,7 +54,7 @@ public:
     V3 cameraRight{1,0,0}, cameraUp{0,1,0}, cameraForward{0,0,-1}, eye{};
     void PreviewOutfit(const struct Menu &menu, const module::Pack &pockets);
     Mesh head, sphere, drum, stick, block, puff, spike;
-    Mesh chainLink, hookTip, landscape;
+    Mesh chainLink, hookTip, landscape, titleIsland;
     HRESULT CreateMesh(Mesh &mesh, std::span<const Vertex> vertices);
     Texture teeSkin, gameAtlas, emoteAtlas;
     std::filesystem::path resourceRoot;
@@ -79,6 +79,7 @@ public:
     void Shadow(V3 center, float rx, float rz, float opacity, float softness = .63f);
 
     void Rect(float x, float y, float w, float h, float r, float g, float b, float a = 1);
+    void MenuShade();
     void RoundRect(float x, float y, float w, float h, float radius, const float color[4]);
     void SpriteUI(const Texture &tex, float x, float y, float w, float h,
                   float u0, float v0, float u1, float v1, const float color[4]);
