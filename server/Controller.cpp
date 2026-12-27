@@ -341,6 +341,12 @@ void Controller::Command(int id,std::string_view line)
         if(n==1 && arg=="kill1") { p.killFeed=true; return; }
         if(n==1 && arg=="ninjaaudio1") { p.ninjaAudio=true; return; }
         if(n==1 && arg=="ninja1") { p.ninja=true; return; }
+        if(n==1 && arg=="ninja0") {
+            p.ninja=false;
+            auto &game=room.seats[id].game;
+            game.SetNinjaEnabled(false);
+            return;
+        }
         if(n==1 && arg=="map1") { p.mapChecksum=true; return; }
         if(n==1 && arg=="sys1") { p.localized=true; return; }
         if(n==1 && arg=="social1") {

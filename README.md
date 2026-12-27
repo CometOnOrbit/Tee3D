@@ -39,7 +39,7 @@
 | Move and double jump | **W A S D** · **Space** to jump, then again in midair |
 | Aim, fire, and hook | **Mouse** to aim · **Left click** to attack · **Hold right click** to hook |
 | Switch weapons | **1–5** or **mouse wheel** |
-| Ninja (slot 6) | Pick up the blade on DM1 to wear the Ninja suit. **Left-click** to draw the blade and dash. Your previous weapon and appearance return after 15 seconds. |
+| Ninja (slot 6) | Toggle Ninja gameplay in Settings. When enabled, pick up the blade on DM1 to wear the Ninja suit. **Left-click** to draw the blade and dash. Your previous weapon and appearance return after 15 seconds. |
 | Change perspective | **F5** first person · **F6** over the shoulder · **F7** front view · press again for third person |
 | Talk and react | **T** to chat · hold **Shift** for emotes · **Tab** for scores |
 | Vote | **F3** yes · **F4** no |
@@ -71,7 +71,7 @@
 
 **AI-assisted development:** GPT-6.3 Astra.
 
-**Ninslash** is proposed as an optional mode. The [PR #2](https://github.com/hoamwtVoment/Tee3D/pull/2) menu and weapons aren't in the main build.
+The upstream Ninja weapon and its pickup can be enabled or disabled in Settings. The choice is saved locally and applied to that player's room session.
 
 Thanks to the Teeworlds and [DDNet](https://ddnet.org/) communities. See the [sprite sources and credits](resources/README.md) and [sound credits](resources/audio/README.md).
 

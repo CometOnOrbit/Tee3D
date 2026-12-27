@@ -2,6 +2,14 @@
 
 namespace tee {
 
+void App::SetNinslash(bool enabled)
+{
+    ninslashEnabled=enabled;
+    SetNinjaEnabled(enabled);
+    if(network.Connected()) network.Command(enabled ? "i ninja1" : "i ninja0");
+    SaveSettings();
+}
+
 // A player passing behind the subject must never push the camera. Fade
 // just the intervening model (and its label), including when following.
 float App::PeerOpacity(const Bot &bot) const

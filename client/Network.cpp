@@ -329,6 +329,7 @@ void NetworkClient::Poll(App &app)
         if(joined) {
             id=number;
             app.SendName();
+            if(!app.ninslashEnabled) Command("i ninja0");
             app.chat={};
             app.killFeed={};
             app.input.SetGameplayCapture(!app.paused && !app.console.open);

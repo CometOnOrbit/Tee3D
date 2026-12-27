@@ -380,6 +380,14 @@ void NinjaCapability()
     Controller c(Verify);
     CHECK(c.Join()==1 && c.Join()==2);
     c.Command(1,"i ninja1");
+    c.Command(1,"i ninja0");
+    const auto disabled=Read(c,1).game;
+    CHECK(std::none_of(disabled.pickups.begin(),disabled.pickups.end(),
+                       [](const Pickup &item){return item.weapon==Ninja;}));
+    c.Command(1,"i ninja1");
+    const auto enabled=Read(c,1).game;
+    CHECK(std::any_of(enabled.pickups.begin(),enabled.pickups.end(),
+                      [](const Pickup &item){return item.weapon==Ninja;}));
     c.Command(1,"give ninja");
     CHECK(!Read(c,1).game.Owns(Ninja));
     c.Command(1,"rcon_auth unit-test");

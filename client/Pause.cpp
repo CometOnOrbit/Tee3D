@@ -348,6 +348,11 @@ class PauseMenu {
     void Settings()
     {
         Panel(67,427,"设置");
+        if(Button({34,68,248,29},
+                  i18n::Text(app.ninslashEnabled ? "Ninja 已开启 · 点击关闭" :
+                                                   "Ninja 已关闭 · 点击开启"),
+                  app.ninslashEnabled))
+            app.SetNinslash(!app.ninslashEnabled);
         if(Button({817,68,244,29},i18n::IsEnglish() ? "简体中文" : "English",false,true,20)) {
             i18n::English(!i18n::IsEnglish());
             app.SaveSettings();
