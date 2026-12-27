@@ -303,9 +303,10 @@ void MenuActions()
     click(1420,71);
     CHECK(app.menu.page==ninslash::Menu::Settings);
 #ifdef _WIN32
+    const int weaponBeforeModeSwitch=app.weapon;
     CHECK(!app.switchMode);
     click(550,136);
-    CHECK(app.switchMode);
+    CHECK(app.switchMode && app.weapon==weaponBeforeModeSwitch);
     app.switchMode=false;
 #endif
     click(721,191);

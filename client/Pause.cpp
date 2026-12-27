@@ -349,7 +349,7 @@ class PauseMenu {
     {
         Panel(67,427,"设置");
 #ifdef _WIN32
-        if(Button({34,68,268,29},i18n::Text("Ninslash / OFF"),false,true,19)) {
+        if(Button({34,68,268,29},i18n::Text("切换到 Ninslash 模式"),false,true,19)) {
             app.switchMode=true;
             return;
         }
