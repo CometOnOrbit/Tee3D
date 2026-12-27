@@ -51,11 +51,6 @@ struct Simulation {
     } ninja;
     void GiveNinja();
     void EndNinja();
-    void SetNinjaEnabled(bool enabled) {
-        allowNinja=enabled;
-        if(!enabled && weapon==Ninja) EndNinja();
-    }
-    bool NinjaEnabled() const { return allowNinja; }
     HookLine hook;
 
     std::vector<Bot> bots;

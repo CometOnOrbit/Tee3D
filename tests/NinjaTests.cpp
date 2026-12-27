@@ -11,15 +11,6 @@ constexpr float Tick=1.f/tuning::TickRate;
 void PickupTimer()
 {
     Simulation s;
-    s.SetNinjaEnabled(false);
-    s.InitWorld(ArenaId::DM1);
-    CHECK(!s.NinjaEnabled());
-    auto &disabledPickup=s.pickups.back();
-    disabledPickup.visible=true;
-    s.player=disabledPickup.pos;
-    s.Step(Tick);
-    CHECK(!s.Owns(Ninja) && disabledPickup.visible);
-    s.SetNinjaEnabled(true);
     s.InitWorld(ArenaId::DM1);
     CHECK(!s.pickups.empty());
     auto &item=s.pickups.back();

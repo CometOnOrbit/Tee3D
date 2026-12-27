@@ -3,7 +3,6 @@
 
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 
 // The pause test links the real input/update path but never creates a D3D
 // device, renders a frame, shows a window, or takes desktop mouse capture.
@@ -169,12 +168,6 @@ void AddressInput()
 
 void MenuActions()
 {
-#ifdef _WIN32
-    const auto settingsRoot=std::filesystem::temp_directory_path()/
-        ("Tee3D-Pause-"+std::to_string(GetCurrentProcessId()));
-    std::filesystem::create_directories(settingsRoot);
-    CHECK(SetEnvironmentVariableW(L"LOCALAPPDATA",settingsRoot.c_str()));
-#endif
     tee::App app;
     app.InitWorld();
     CHECK(!app.network.Connected() && !app.network.Connecting());
@@ -195,6 +188,12 @@ void MenuActions()
     CHECK(app.menu.page==tee::Menu::Server);
     click(1420,71);
     CHECK(app.menu.page==tee::Menu::Settings);
+#ifdef _WIN32
+    CHECK(!app.switchMode);
+    click(550,136);
+    CHECK(app.switchMode);
+    app.switchMode=false;
+#endif
     click(721,191);
     CHECK(app.volume<1.f);
     click(993,191);
@@ -210,10 +209,6 @@ void MenuActions()
     CHECK(app.cameraDistance>6.75f);
     click(1372,375);
     CHECK(app.r.fovDegrees==57.f && app.r.proj.m[1][1]>0);
-    click(550,136);
-    CHECK(!app.ninslashEnabled && !app.NinjaEnabled());
-    click(550,136);
-    CHECK(app.ninslashEnabled && app.NinjaEnabled());
     click(1335,439);
     CHECK(app.r.fovDegrees==56.f && app.cameraDistance==6.75f && app.showFps);
     click(502,71);

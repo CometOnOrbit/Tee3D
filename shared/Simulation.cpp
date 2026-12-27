@@ -14,7 +14,6 @@ void Countdown(float& value, float dt)
 
 void Simulation::InitWorld(ArenaId id)
 {
-    const bool ninjaEnabled=allowNinja;
     Simulation next;
     if(!next.arena.Load(id,next.bots,next.pickups)) {
         arena.error=next.arena.error;
@@ -23,7 +22,6 @@ void Simulation::InitWorld(ArenaId id)
         return;
     }
     *this=std::move(next);
-    allowNinja=ninjaEnabled;
     player=arena.spawn;
     yaw=arena.startYaw;
     pitch=arena.startPitch;

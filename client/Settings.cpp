@@ -51,7 +51,7 @@ void App::LoadSettings()
             if(key=="volume") return cfg::Number(value,0.f,1.f,volume);
             if(key=="mute") return cfg::Flag(value,muted);
             if(key=="fps") return cfg::Flag(value,showFps);
-            if(key=="ninslash") return cfg::Flag(value,ninslashEnabled);
+            if(key=="ninslash") { bool obsolete; return cfg::Flag(value,obsolete); } // Former Ninja preference.
             if(key=="master_server") return cfg::Address(value);
             if(key=="player_name") {
                 if(playertext::Name(value)!=value) return false;
@@ -66,7 +66,6 @@ void App::LoadSettings()
         },badLine);
         if(badLine) console.Notice("Invalid client.cfg setting at line "+std::to_string(badLine),true);
     }
-    SetNinjaEnabled(ninslashEnabled);
     if(profile.name.empty()) {
         paused=true;
         profile.Edit();
@@ -95,7 +94,6 @@ void App::SaveSettings() const
        <<"zoom "<<cameraDistance<<"\nfov "<<r.fovDegrees
        <<"\nsensitivity "<<sensitivity/.0032f<<"\nvolume "<<volume
        <<"\nmute "<<muted<<"\nfps "<<showFps
-       <<"\nninslash "<<ninslashEnabled
        <<"\nmaster_server "<<std::quoted(ServerAddress::Master())<<'\n';
     out.close();
 #ifdef _WIN32

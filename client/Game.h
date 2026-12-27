@@ -19,6 +19,7 @@
 namespace tee {
 
 struct App : Simulation {
+    bool switchMode{};
     NativeWindow hwnd{};
     Renderer r;
     Input input;
@@ -66,8 +67,6 @@ struct App : Simulation {
     void ChangeMap(ArenaId id);
     float volume{1.f}, fps{};
     bool showFps{true};
-    bool ninslashEnabled{true};
-    void SetNinslash(bool enabled);
     void LoadSettings();
     void SaveSettings() const;
     bool paused{}, muted{};
