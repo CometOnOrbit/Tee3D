@@ -1,15 +1,15 @@
 #include "Game.h"
 #include "PlayerText.h"
+#include "../../../client/ClientSettings.h"
 #include <fstream>
 
 namespace ninslash {
 namespace {
 std::filesystem::path Preferences()
 {
-    wchar_t base[MAX_PATH]{};
-    const auto size=GetEnvironmentVariableW(L"LOCALAPPDATA",base,MAX_PATH);
-    if(!size || size>=MAX_PATH) return {};
-    return std::filesystem::path(base)/L"Tee3D/settings.txt";
+    const auto dir=tee::UserDir();
+    if(dir.empty()) return {};
+    return dir/"settings.txt";
 }
 }
 
@@ -47,6 +47,7 @@ void App::LoadSettings()
         for(auto &bot:botOutfits)
             if(fits>>token) Outfit::Decode(token,bot);
     }
+    english=tee::preferences::Read(*this,playertext::Name);
     if(profile.name.empty()) {
         paused=true;
         profile.Edit();
@@ -77,12 +78,7 @@ void App::SavePack() const
 
 void App::SaveSettings() const
 {
-    const auto path=Preferences();
-    if(path.empty()) return;
-    std::error_code error;
-    std::filesystem::create_directories(path.parent_path(),error);
-    if(!error) std::ofstream(path)<<cameraDistance<<' '<<r.fovDegrees<<' '<<sensitivity
-                                 <<' '<<volume<<' '<<muted<<' '<<showFps<<'\n'<<profile.name<<'\n';
+    tee::preferences::Save(*this,english);
     SaveOutfits();
 }
 } // namespace ninslash

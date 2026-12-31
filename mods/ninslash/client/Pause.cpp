@@ -743,7 +743,7 @@ class PauseMenu {
     void Settings()
     {
         Panel(67,427,"设置");
-        if(Button({34,68,268,29},"切换到 Tee3D 主线",true,true,19)) {
+        if(Button({34,68,268,29},app.english ? "Switch to classic Tee3D" : "切换到 Tee3D 主线",true,true,19)) {
             app.switchMode=true;
             return;
         }

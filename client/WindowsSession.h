@@ -5,6 +5,7 @@ namespace session {
 inline constexpr int ChangeMode=10;
 inline bool smokeTest=false;
 int RunNinslash(HINSTANCE instance,int show);
+void RememberMode(bool ninslash);
 
 template<class App, App *&gApp>
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -41,7 +42,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         DestroyWindow(hwnd);
         return 0;
     case WM_DESTROY:
-        PostQuitMessage(0);
+        if(gApp) PostQuitMessage(0);
         return 0;
     default:
         break;
@@ -79,6 +80,15 @@ int Run(HINSTANCE instance,int show,const wchar_t *title,auto question,Init init
         return 1;
     }
 
+    // A failed initialization must leave the thread able to create a classic
+    // window. In particular, don't post WM_QUIT for the abandoned window.
+    auto fail=[&](int code) {
+        gApp=nullptr;
+        if(app.hwnd) DestroyWindow(app.hwnd);
+        UnregisterClassW(windowClass.lpszClassName,instance);
+        return code;
+    };
+
     RECT work{};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
     RECT rect{0, 0, std::min(1440L, std::max(640L, work.right-work.left-60)),
@@ -88,11 +98,7 @@ int Run(HINSTANCE instance,int show,const wchar_t *title,auto question,Init init
         WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
         rect.right - rect.left, rect.bottom - rect.top,
         nullptr, nullptr, instance, nullptr);
-    if(!app.hwnd)
-    {
-        gApp = nullptr;
-        return 1;
-    }
+    if(!app.hwnd) return fail(1);
 
     RECT client{};
     GetClientRect(app.hwnd, &client);
@@ -101,9 +107,7 @@ int Run(HINSTANCE instance,int show,const wchar_t *title,auto question,Init init
     {
         if(!smokeTest) MessageBoxA(app.hwnd, app.r.error.empty() ? "Direct3D 11 initialization failed." :
             app.r.error.c_str(), "Tee 3D", MB_ICONERROR);
-        DestroyWindow(app.hwnd);
-        gApp = nullptr;
-        return 2;
+        return fail(2);
     }
 
     // Neither initializing input nor gaining focus should grab the pointer.
@@ -111,9 +115,7 @@ int Run(HINSTANCE instance,int show,const wchar_t *title,auto question,Init init
     {
         if(!smokeTest) MessageBoxW(app.hwnd, L"Could not initialize mouse/keyboard input.", L"Tee 3D", MB_ICONERROR);
         app.r.Shutdown();
-        DestroyWindow(app.hwnd);
-        gApp = nullptr;
-        return 3;
+        return fail(3);
     }
 
     if(!app.audio.Init(app.r.resourceRoot/"audio"))
@@ -157,7 +159,7 @@ int Run(HINSTANCE instance,int show,const wchar_t *title,auto question,Init init
         app.Frame(dt);
         if(smokeTest) app.switchMode=true;
         if(app.switchMode) {
-            if(smokeTest || MessageBoxW(app.hwnd,question(),L"Tee 3D",MB_OKCANCEL|MB_ICONQUESTION)==IDOK)
+            if(smokeTest || MessageBoxW(app.hwnd,question(app),L"Tee 3D",MB_OKCANCEL|MB_ICONQUESTION)==IDOK)
                 PostMessageW(app.hwnd,WM_CLOSE,0,0);
             else app.switchMode=false;
         }

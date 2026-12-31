@@ -86,6 +86,20 @@ int main()
     CHECK(b.PeerName(1)=="远方" && b.PeerName(2)=="Player B");
     b.ReceiveNames("2:"+Encode("新玩家"));
     CHECK(b.PeerName(1)=="玩家 #1" && b.PeerName(2)=="新玩家");
+    const auto clientCfg=root/"Tee3D/client.cfg";
+    CHECK(fs::exists(clientCfg) && !fs::exists(root/"Tee3D/settings.txt"));
+    std::ofstream(root/"Tee3D/settings.txt")<<"7 62 0.0032 0.7 0 1\nLegacy\n";
+    std::ofstream(clientCfg)<<"player_name \"Shared Tee\"\nlanguage en\nsensitivity 2\n"
+                             "mute 1\nvolume 0.25\nfov 80\nfps 0\nmaster_server 192.0.2.1:23000\n";
+    b.LoadSettings();
+    CHECK(b.profile.name=="Shared Tee" && b.english && b.muted && !b.showFps);
+    CHECK(b.volume==.25f && b.r.fovDegrees==80 && b.sensitivity==.0064f && b.cameraDistance==7);
+    b.volume=.5f;
+    b.SaveSettings();
+    a.LoadSettings();
+    CHECK(a.english && a.volume==.5f && a.profile.name=="Shared Tee");
+    CHECK(ServerAddress::Master()=="192.0.2.1:23000");
+    fs::remove(clientCfg);
     fs::remove(root/"Tee3D/backpack.txt");
     fs::remove(root/"Tee3D/settings.txt");
     fs::remove(root/"Tee3D/outfits.txt");

@@ -16,6 +16,7 @@ namespace ninslash {
 
 struct App : Simulation {
     bool switchMode{};
+    bool english{}; // Preserve the common UI preference even for untranslated screens.
     HWND hwnd{};
     Renderer r;
     Input input;
