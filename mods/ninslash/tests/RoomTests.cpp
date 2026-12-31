@@ -166,6 +166,40 @@ void HookAndControls()
     CHECK(Len(a.player-b.player)>=Simulation::BodyRadius*2-.001f);
 }
 
+void SnapshotBudgets()
+{
+    Room room;
+    for(int i=1;i<=Room::MaxUsers;++i) {
+        room.Join(i);
+        auto &s=room.seats[i].game;
+        s.shots.resize(wire::MaxShots/Room::MaxUsers+1);
+        for(auto &p:s.shots) p.pos={100,100,100};
+        s.beams.resize(wire::MaxBeams/Room::MaxUsers+1);
+        s.effects.resize(wire::MaxEffects/Room::MaxUsers+1);
+        s.sounds.resize(wire::MaxSounds/Room::MaxUsers+1);
+        s.tracers.resize(wire::MaxTracers/Room::MaxUsers+1);
+    }
+    auto &last=room.seats[Room::MaxUsers].game;
+    last.shots.back().pos=room.seats[1].game.player;
+    auto view=room.Snapshot(1);
+    wire::Writer writer;
+    wire::Transfer(writer,view);
+    wire::SocialState(writer,view);
+    CHECK(writer.data.size()<65536);
+    Simulation decoded;
+    wire::Reader reader{writer.data};
+    wire::Transfer(reader,decoded);
+    wire::SocialState(reader,decoded);
+    CHECK(reader.data.empty());
+    CHECK(decoded.shots.size()==wire::MaxShots && decoded.beams.size()==wire::MaxBeams);
+    CHECK(decoded.effects.size()==wire::MaxEffects && decoded.sounds.size()==wire::MaxSounds);
+    CHECK(decoded.tracers.size()==wire::MaxTracers);
+    bool nearby=false;
+    for(const auto &p:decoded.shots) if(LenSq(p.pos-decoded.player)==0) nearby=true;
+    CHECK(nearby && last.shots.size()==wire::MaxShots/Room::MaxUsers+1);
+    CHECK(room.seats[1].game.tracers.size()==wire::MaxTracers/Room::MaxUsers+1);
+}
+
 void NetworkFrames()
 {
     Room room;
@@ -211,6 +245,7 @@ int main()
     SharedClock();
     RemoteDamage();
     HookAndControls();
+    SnapshotBudgets();
     NetworkFrames();
     std::puts("Room simulation checks passed");
 }

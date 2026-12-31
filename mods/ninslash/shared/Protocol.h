@@ -7,6 +7,8 @@
 // compiler padding, host pointers, input text or simulation internals.
 namespace ninslash::wire {
 static_assert(std::endian::native==std::endian::little && sizeof(int)==4 && sizeof(float)==4);
+inline constexpr int MaxShots=256, MaxBeams=64, MaxEffects=512, MaxSounds=256, MaxTracers=80;
+
 struct Writer {
     std::string data;
     template<class T> void Value(T &v) {
@@ -91,13 +93,13 @@ template<class IO> void Transfer(IO &io,Simulation &s)
         fields(p.weapon,p.visible,p.type); vec(p.pos);
         if(p.weapon<0 || p.weapon>=WeaponCount) throw Reader::Invalid{};
     });
-    list(s.shots,256,[&](Projectile &p){
+    list(s.shots,MaxShots,[&](Projectile &p){
         fields(p.weapon,p.explosive,p.life); vec(p.pos); vec(p.vel);
         if(p.weapon<0 || p.weapon>=limit()) throw Reader::Invalid{};
     });
-    list(s.beams,64,[&](Beam &b){ vec(b.a); vec(b.b); fields(b.age,b.reflects); });
-    list(s.effects,512,[&](Effect &e){fields(e.kind,e.age,e.team); vec(e.pos);});
-    list(s.sounds,256,[&](SoundEvent &e){
+    list(s.beams,MaxBeams,[&](Beam &b){ vec(b.a); vec(b.b); fields(b.age,b.reflects); });
+    list(s.effects,MaxEffects,[&](Effect &e){fields(e.kind,e.age,e.team); vec(e.pos);});
+    list(s.sounds,MaxSounds,[&](SoundEvent &e){
         fields(e.cue,e.gain); vec(e.point);
         if(int(e.cue)<0 || e.cue>=Cue::Count) throw Reader::Invalid{};
     });
@@ -151,9 +153,11 @@ template<class IO> void SocialState(IO &io,Simulation &s)
         io.Value(value);
         if(!param.Valid(value)) throw Reader::Invalid{};
     }
+    if constexpr(std::is_same_v<IO,Writer>)
+        if(s.tracers.size()>MaxTracers) throw Reader::Invalid{};
     uint16_t lines=uint16_t(s.tracers.size());
     io.Value(lines);
-    if(lines>80) throw Reader::Invalid{};
+    if(lines>MaxTracers) throw Reader::Invalid{};
     s.tracers.resize(lines);
     for(auto &line:s.tracers) {
         io.Value(line.start.x); io.Value(line.start.y); io.Value(line.start.z);

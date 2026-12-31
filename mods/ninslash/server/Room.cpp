@@ -1,4 +1,6 @@
 #include "Room.h"
+#include "Protocol.h"
+#include <algorithm>
 #include "Tuning.h"
 
 namespace ninslash {
@@ -270,6 +272,21 @@ Simulation Room::Snapshot(int id) const
         result.effects.insert(result.effects.end(),s.effects.begin(),s.effects.end());
         result.sounds.insert(result.sounds.end(),s.sounds.begin(),s.sounds.end());
     }
+    // Only trim the viewer's copy. Keep nearby projectiles visible even when
+    // another seat generated most of the frame, and prefer recent effects.
+    const V3 eye=result.spectator ? result.spectatorEye : result.player;
+    auto keep=[](auto &items,size_t limit,auto rank) {
+        if(items.size()<=limit) return;
+        std::nth_element(items.begin(),items.begin()+limit,items.end(),
+            [&](const auto &a,const auto &b) { return rank(a)<rank(b); });
+        items.resize(limit);
+    };
+    keep(result.shots,wire::MaxShots,[&](const Projectile &p){ return LenSq(p.pos-eye); });
+    keep(result.sounds,wire::MaxSounds,[&](const SoundEvent &s){ return LenSq(s.point-eye); });
+    const auto age=[](const auto &event){ return event.age; };
+    keep(result.beams,wire::MaxBeams,age);
+    keep(result.effects,wire::MaxEffects,age);
+    keep(result.tracers,wire::MaxTracers,age);
     result.SyncCamera();
     return result;
 }
