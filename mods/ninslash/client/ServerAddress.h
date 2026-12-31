@@ -1,25 +1,7 @@
 #pragma once
-#include <optional>
-#include <string>
-#include <string_view>
+#include "../../../client/ServerAddress.h"
 
 namespace ninslash {
-
-// Only validated numeric IPv4 addresses reach the socket and pin lookup.
-class ServerAddress {
-public:
-    static constexpr unsigned DefaultPort=21451;
-    static std::optional<ServerAddress> Parse(std::string_view text);
-    static ServerAddress Load();
-    void Save() const;
-    std::string TrustedPin() const;
-    std::string Text() const { return host+":"+std::to_string(port); }
-    const char *Host() const { return host.c_str(); }
-    unsigned Port() const { return port; }
-
-private:
-    std::string host="127.0.0.1";
-    unsigned port=DefaultPort;
-};
-
+using tee::ServerAddress;
+inline constexpr auto RoomHistory=ServerAddress::History::Ninslash;
 } // namespace ninslash

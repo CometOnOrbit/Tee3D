@@ -45,7 +45,7 @@ private:
     int id{};
     int pingMs{-1};
     bool udp{},social{};
-    std::string address=ServerAddress::Load().Text();
+    std::string address=ServerAddress::Load(RoomHistory).Text();
     std::string roomTitle="Tee 3D";
     std::string status;
 };

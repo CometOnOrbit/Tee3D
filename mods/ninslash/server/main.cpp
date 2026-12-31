@@ -11,7 +11,9 @@
 #include <csignal>
 #include <cstdio>
 #include <cstring>
-#include <fstream>
+#include "../../../server/RoomIdentity.h"
+#include "../../../shared/Config.h"
+#include <filesystem>
 #include <mutex>
 #include <thread>
 #include <stdexcept>
@@ -168,24 +170,41 @@ void SimulationLoop()
 int main(int argc,char **argv)
 {
     std::signal(SIGPIPE,SIG_IGN);
-    std::ifstream("rcon.sha256")>>verifier;
-    SSL_CTX *ctx=SSL_CTX_new(TLS_server_method());
-    if(!ctx || verifier.size()!=64 ||
-       SSL_CTX_set_min_proto_version(ctx,TLS1_2_VERSION)!=1 ||
-       SSL_CTX_use_certificate_chain_file(ctx,"room.pem")!=1 ||
-       SSL_CTX_use_PrivateKey_file(ctx,"room.pem",SSL_FILETYPE_PEM)!=1 ||
-       SSL_CTX_check_private_key(ctx)!=1) {
-        std::fputs("Missing room certificate, private key or RCON verifier.\n",stderr);
+    bool localCheck=false;
+    unsigned port=0;
+    std::filesystem::path state="ninslash";
+    for(int i=1;i<argc;++i) {
+        const std::string_view arg=argv[i];
+        if(arg=="--check-local") localCheck=true;
+        else if(arg=="--state-dir" && i+1<argc) state=argv[++i];
+        else if(arg!="--port" || i+1>=argc || !tee::cfg::Number(argv[++i],1u,65535u,port)) {
+            std::fputs("Usage: tee3d-ninslash-server [--port 1..65535] [--state-dir PATH] [--check-local]\n",stderr);
+            return 1;
+        }
+    }
+    if(!port) port=localCheck ? 21452 : 21451;
+    std::error_code error;
+    std::filesystem::create_directories(state,error);
+    if(!error) std::filesystem::current_path(state,error);
+    if(error) {
+        std::fputs("Cannot open Ninslash state directory.\n",stderr);
         return 1;
     }
+    SSL_CTX *ctx=SSL_CTX_new(TLS_server_method());
+    std::string fingerprint;
+    if(!ctx || SSL_CTX_set_min_proto_version(ctx,TLS1_2_VERSION)!=1 ||
+       !tee::PrepareRoomIdentity(ctx,verifier,fingerprint)) {
+        SSL_CTX_free(ctx);
+        return 1;
+    }
+    std::printf("Ninslash certificate SHA-256: %s\n",fingerprint.c_str());
     const int server=socket(AF_INET,SOCK_STREAM,0);
     int reuse=1;
     setsockopt(server,SOL_SOCKET,SO_REUSEADDR,&reuse,sizeof(reuse));
     sockaddr_in addr{};
     addr.sin_family=AF_INET;
-    const bool localCheck=argc==2 && std::string_view(argv[1])=="--check-local";
     addr.sin_addr.s_addr=htonl(localCheck?INADDR_LOOPBACK:INADDR_ANY);
-    addr.sin_port=htons(localCheck?21452:21451);
+    addr.sin_port=htons(static_cast<uint16_t>(port));
     if(bind(server,reinterpret_cast<sockaddr*>(&addr),sizeof(addr)) || listen(server,16)) {
         std::perror("Tee3D listen");
         return 2;

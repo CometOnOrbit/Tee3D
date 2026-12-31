@@ -1,5 +1,5 @@
 #include "ServerAddress.h"
-#include "RoomPin.h"
+#include "../../../client/RoomPin.h"
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -17,7 +17,7 @@ int main()
     const auto root=fs::temp_directory_path()/("Tee3D-Address-"+std::to_string(GetCurrentProcessId()));
     CHECK(fs::create_directory(root));
     CHECK(SetEnvironmentVariableW(L"LOCALAPPDATA",root.c_str()));
-    CHECK(ServerAddress::Load().Text()=="127.0.0.1:21451");
+    CHECK(ServerAddress::Load(ninslash::RoomHistory).Text()=="127.0.0.1:21451");
     const auto local=ServerAddress::Parse(" 127.0.0.1 \t");
     CHECK(local && local->Port()==21451 && local->Text()=="127.0.0.1:21451");
     const auto low=ServerAddress::Parse("192.0.2.1:1");
@@ -31,12 +31,15 @@ int main()
         CHECK(!ServerAddress::Parse(bad));
     CHECK(!ServerAddress::Parse(std::string_view("127.0.0.1\0:80",13)));
 
-    room->Save();
-    CHECK(ServerAddress::Load().Text()==room->Text());
+    low->Save();
+    CHECK(ServerAddress::Load(ninslash::RoomHistory).Text()==local->Text());
+    room->Save(ninslash::RoomHistory);
+    CHECK(ServerAddress::Load().Text()==low->Text());
+    CHECK(ServerAddress::Load(ninslash::RoomHistory).Text()==room->Text());
     const auto dir=root/"Tee3D";
-    std::ofstream(dir/"server.txt")<<"invalid";
-    CHECK(ServerAddress::Load().Text()==local->Text());
-    CHECK(room->TrustedPin()==ninslash::CertificatePin);
+    std::ofstream(dir/"ninslash-server.txt")<<"invalid";
+    CHECK(ServerAddress::Load(ninslash::RoomHistory).Text()==local->Text());
+    CHECK(room->TrustedPin()==tee::CertificatePin);
     CHECK(fs::create_directory(dir/"trusted"));
     const auto pin=dir/"trusted"/"192.0.2.1_65535.sha256";
     std::ofstream(pin)<<"bad";
@@ -45,11 +48,16 @@ int main()
     CHECK(room->TrustedPin()==std::string(64,'b'));
     const auto otherPort=ServerAddress::Parse("192.0.2.1:65534");
     const auto otherIp=ServerAddress::Parse("192.0.2.2:65535");
-    CHECK(otherPort && otherPort->TrustedPin()==ninslash::CertificatePin);
-    CHECK(otherIp && otherIp->TrustedPin()==ninslash::CertificatePin);
+    CHECK(otherPort && otherPort->TrustedPin()==tee::CertificatePin);
+    CHECK(otherIp && otherIp->TrustedPin()==tee::CertificatePin);
+    CHECK(!room->CanRememberPin() && !room->RememberPin(std::string(64,'a')));
+    CHECK(otherPort->CanRememberPin() && otherPort->RememberPin(std::string(64,'c')));
+    CHECK(otherPort->TrustedPin()==std::string(64,'c'));
+    fs::remove(dir/"trusted"/"192.0.2.1_65534.sha256");
     fs::remove(pin);
     fs::remove(dir/"trusted");
     fs::remove(dir/"server.txt");
+    fs::remove(dir/"ninslash-server.txt");
     fs::remove(dir);
     fs::remove(root);
     std::puts("Address parsing, persistence and per-room pins passed");

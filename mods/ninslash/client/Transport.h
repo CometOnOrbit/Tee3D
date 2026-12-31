@@ -4,8 +4,9 @@
 #include <string>
 #include <string_view>
 
+#include "ServerAddress.h"
+
 namespace ninslash {
-class ServerAddress;
 
 // Single-worker, synchronous, length-prefixed TLS stream. A failed I/O
 // operation drops the stream; a subsequent Connect starts a fresh one.
@@ -27,12 +28,14 @@ public:
     size_t ReceivedBytes() const;
     enum class Failure { None, Setup, Timeout, Network, Refused, Handshake, Identity, Welcome };
     Failure LastFailure() const { return failure; }
+    const std::string &UntrustedPin() const { return untrustedPin; }
     const char *Error() const;
     int Ping() const;
 
 private:
     struct Stream;
     std::unique_ptr<Stream> stream;
+    std::string untrustedPin;
     Failure failure{};
 };
 

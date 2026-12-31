@@ -25,7 +25,13 @@ endif()
 if(UNIX AND TEE_BUILD_SERVER)
     find_package(OpenSSL REQUIRED)
     find_package(Threads REQUIRED)
-    add_executable(tee3d-ninslash-server server/main.cpp server/DatagramRoom.cpp shared/Datagram.cpp)
+    add_executable(tee3d-ninslash-server server/main.cpp server/DatagramRoom.cpp shared/Datagram.cpp
+        ../../server/RoomIdentity.cpp)
+    if(BUILD_TESTING AND Python3_Interpreter_FOUND)
+        add_test(NAME ns_first_run COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/FirstRun.py" $<TARGET_FILE:tee3d-ninslash-server>)
+        set_tests_properties(ns_first_run PROPERTIES TIMEOUT 25)
+    endif()
     target_link_libraries(tee3d-ninslash-server PRIVATE ns_room OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
 endif()
 if(BUILD_TESTING)
@@ -76,7 +82,6 @@ add_library(ns_client STATIC
     client/Emotes.cpp
     client/Vote.cpp
     client/Network.cpp
-    client/ServerAddress.cpp
     client/Prediction.cpp
     client/Profile.cpp
     client/Nameplates.cpp
@@ -90,7 +95,7 @@ add_library(ns_client STATIC
     client/Spectate.cpp
 )
 target_include_directories(ns_client PUBLIC client "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(ns_client PUBLIC ns_simulation ns_renderer ns_audio ws2_32 secur32 crypt32 bcrypt comdlg32)
+target_link_libraries(ns_client PUBLIC ns_simulation ns_renderer ns_audio ws2_32 secur32 crypt32 bcrypt comdlg32 PRIVATE tee_transport)
 if(BUILD_TESTING)
     foreach(suite Pause Console Session Profile ServerAddress)
         string(TOLOWER "${suite}" name)

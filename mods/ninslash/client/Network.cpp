@@ -40,7 +40,7 @@ struct NetworkClient::Session {
     std::deque<MoveSample> sent;
     ControlsState input;
     bool haveInput{},predictionReady{},udp{};
-    std::string retrying;
+    std::string retrying,untrustedPin;
 
     void Run() {
         Transport transport;
@@ -48,6 +48,11 @@ struct NetworkClient::Session {
         for(int attempt=0;!stop;++attempt) {
             if(transport.Connect(endpoint,!request.empty()) && !stop && transport.Receive(packet)) break;
             if(stop) return;
+            if(!transport.UntrustedPin().empty()) {
+                std::scoped_lock guard(mutex);
+                untrustedPin=transport.UntrustedPin();
+                return;
+            }
             if(attempt || transport.LastFailure()==Transport::Failure::Identity ||
                transport.LastFailure()==Transport::Failure::Setup) {
                 Fail(transport.Error());
@@ -276,7 +281,7 @@ void NetworkClient::Poll(App &app)
     std::optional<std::vector<RoomInfo>> listing;
     std::deque<std::string> frames;
     std::deque<MoveSample> sent;
-    std::string error;
+    std::string error,pin;
     int number;
     {
         std::scoped_lock guard(link->mutex);
@@ -288,11 +293,28 @@ void NetworkClient::Poll(App &app)
         udp=link->udp;
         if(!id && !link->retrying.empty()) status=link->retrying;
         error=link->error;
+        pin.swap(link->untrustedPin);
+    }
+    if(!pin.empty()) {
+        // This TLS session was discarded. Confirm on the UI thread, then
+        // reconnect and verify the saved pin before sending any request.
+        const auto endpoint=link->endpoint;
+        const auto request=link->request;
+        const auto text=endpoint.Text()+"\nSHA-256:\n"+pin.substr(0,32)+"\n"+pin.substr(32);
+        const std::wstring prompt=std::wstring(text.begin(),text.end())+
+            L"\n\n请与房主核对服务器窗口的指纹。确认一致并连接？\nVerify with the host before trusting this room.";
+        link.reset();
+        if(!app.hwnd || MessageBoxW(app.hwnd,prompt.c_str(),L"Tee 3D - Ninslash",
+                MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)
+            status="已取消连接";
+        else if(!endpoint.RememberPin(pin)) status="无法保存房间指纹，请检查配置目录";
+        else Connect(endpoint.Text(),request);
+        return;
     }
     if(listing) {
         rooms=std::move(*listing);
         listed=true;
-        link->endpoint.Save();
+        link->endpoint.Save(RoomHistory);
         link.reset();
         status=rooms.empty() ? "暂无房间，可以创建一个" : "共 "+std::to_string(rooms.size())+" 个房间";
         return;
@@ -412,7 +434,7 @@ void NetworkClient::Poll(App &app)
             app.SetMessage(notice);
         }
         // Persist only after authentication and a valid first snapshot.
-        if(joined) link->endpoint.Save();
+        if(joined) link->endpoint.Save(RoomHistory);
         if(!app.paused && !app.console.open) app.PlaySounds();
         app.sounds.clear();
     }
