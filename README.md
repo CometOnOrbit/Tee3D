@@ -58,7 +58,7 @@
 - **Server** — [Hosting and certificate setup](docs/guide.md#hosting) · [Server settings](server/server.cfg.example) · [Room administration](docs/guide.md#administration-and-tuning)
 - **Development** — [C++20 build and tests](docs/guide.md#building-from-source) · [Networking](docs/guide.md#networking) · [Rendering benchmarks](docs/guide.md#rendering-benchmark)
 
-### Ninslash (experimental)
+### Ninslash
 
 On Windows, choose **Settings → Switch to Ninslash mode**. Confirming ends the current session. Use **Switch to classic Tee3D** in Settings to return. Start with `tee3d.exe --classic` to bypass the saved mode. If the optional assets fail to load, the client returns to classic. This switch does not disable the Ninja weapon.
 

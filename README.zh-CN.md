@@ -60,7 +60,7 @@
 - **服务端** — [开服与证书配置](docs/guide.zh-CN.md#hosting) · [服务端配置](server/server.cfg.example) · [房间管理与物理调节](docs/guide.zh-CN.md#administration-and-tuning)
 - **开发** — [C++20 编译与测试](docs/guide.zh-CN.md#building-from-source) · [联机协议](docs/guide.zh-CN.md#networking) · [渲染性能对照](docs/guide.zh-CN.md#rendering-benchmark)
 
-### Ninslash（实验模式）
+### Ninslash
 
 Windows 客户端在「设置 → 切换到 Ninslash 模式」中确认后会结束当前对局。要返回，请在设置中选择「切换到 Tee3D 主线」。也可用 `tee3d.exe --classic` 忽略上次选择。可选资源加载失败时自动返回主线。模式切换不改变主线 Ninja 武器规则。
 
